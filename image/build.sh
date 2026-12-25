@@ -120,8 +120,8 @@ step "Patch the source"
 src="$build/ws/src/lio_sam" new="$work/src"
 rm -rf "$new"; mkdir -p "$new" "$build/ws/src" "$build/opt/lio-sam"
 tar -C "$repo/upstream" --exclude=.git --exclude='*.pdf' -cf - . | tar -C "$new" --no-same-owner -xf -
-# On Windows git checks files out with CRLF, which breaks scripts and patches here.
-grep -rlIZ $'\r' "$new" | xargs -0r sed -i 's/\r$//'
+# On Windows git checks files out with CRLF, which breaks scripts and patches here. grep fails when there are none.
+{ grep -rlIZ $'\r' "$new" || true; } | xargs -0r sed -i 's/\r$//'
 for p in "$repo"/patches/*.patch; do
   tr -d '\r' < "$p" | patch -d "$new" -p1 --no-backup-if-mismatch --fuzz=0 -s
 done
