@@ -20,7 +20,7 @@ coordinates.
 1. Keep the GPS in the import and play it.
 2. Turn GPS fixes into positions in metres on the topic LIO-SAM reads (`gpsTopic`).
 3. Leave out bad GPS: KITTI's is wrong by tens of metres for 40 s.
-4. Show the GPS settings in the Advanced section.
+4. Take away the note in the Advanced tab that the GPS settings have no effect.
 5. Write LAS files in a real coordinate system.
 
 Test on KITTI and campus, by using part of the GPS and checking against the rest.

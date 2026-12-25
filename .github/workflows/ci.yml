@@ -21,6 +21,19 @@ jobs:
         shell: cmd
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\test-windows.ps1
 
+  plugins:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - run: sudo apt-get update -qq && sudo apt-get install -qq -y python3-tk python3-yaml xvfb
+      - name: Settings files and the Advanced tab
+        run: |
+          for p in patches/*.patch; do patch -d upstream -p1 --fuzz=0 -s < "$p"; done
+          xvfb-run /usr/bin/python3 tests/test_params.py -v
+
   image:
     runs-on: ubuntu-24.04
     timeout-minutes: 90

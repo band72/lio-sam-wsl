@@ -69,7 +69,7 @@ Found by reading the code, for whoever tunes a map:
 - **`surfThreshold`**: almost nothing, because every point that is not an edge is used as a surface.
 - **`savePCD`** deletes the folder it saves to. The app saves maps in its own way; leave it off.
 
-ROS stops if a decimal setting is written without a point, such as `1` for `1.0`. The Advanced section writes them correctly.
+ROS stops if a decimal setting is written without a point, such as `1` for `1.0`. The Advanced tab writes them correctly.
 
 ## WSL
 

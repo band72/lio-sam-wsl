@@ -23,6 +23,7 @@ LIO-SAM-V2 on ROS 2 in WSL, **SLAM only** (decided 2026-12): recording to map, n
 - [x] Remove hard-coded paths in `lio_sam_gui.py`; folders can be set with environment variables
 - [x] Honour `sensor:` and stop losing scans and IMU samples between the programs
 - [x] Playback speed setting; `rviz:=false`
+- [x] Advanced tab to tune SLAM (`plugins/params/`)
 - [ ] Offer the patches to LIO-SAM-V2, then delete them here
 - `run_survey.sh` and `record_survey.sh` keep their hard-coded paths: they are not shipped (`lio-sam-slam` replaces the first)
 
@@ -34,7 +35,6 @@ LIO-SAM-V2 on ROS 2 in WSL, **SLAM only** (decided 2026-12): recording to map, n
 - [x] Smoke test: maps a simulated recording and checks the path
 - [x] Accept IMUs without orientation (such as the Ouster's own), as lio-sam-offline does
 - [x] Import ROS 1 bags from any lidar with `ring` and a time for each point
-- [x] Advanced section: the SLAM settings as fields, for tuning
 - [ ] Import raw Velodyne packets
 
 ## Phase 3: Launcher (`launcher/`)

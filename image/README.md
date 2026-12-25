@@ -17,7 +17,7 @@ is slow or unreachable, add `--mirror http://us.archive.ubuntu.com/ubuntu/`.
 | `build-packages.txt` | what compiling needs; not shipped |
 | `runtime-packages.txt` | what ships. Libraries the programs link to are found and added by `build.sh` |
 | `python-wheels.txt` | Python packages Ubuntu does not have, with checksums |
-| `scripts/` | programs added to LIO-SAM-V2's `scripts/`: playback without losses, SLAM without the app, ROS 1 import, the Advanced section, PLY export |
+| `scripts/` | programs added to LIO-SAM-V2's `scripts/`: playback without losses, SLAM without the app, ROS 1 import, PLY export |
 | `rootfs/` | files copied into the image: WSL settings and the `lio-sam-*` commands |
 
 Ubuntu and ROS 2 packages are the newest at build time; the image lists them in `/opt/lio-sam/packages.txt`.

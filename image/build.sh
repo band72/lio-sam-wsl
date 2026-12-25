@@ -168,6 +168,10 @@ rm -rf "$app"; mkdir -p "$app"
 cp -a "$build/opt/lio-sam/install" "$build/opt/lio-sam/python" "$app/"
 cp -a "$src/app" "$src/scripts" "$src/config" "$src/lio_sam_gui.py" "$src/LICENSE" "$src/NOTICE.md" "$src/licenses" "$app/"
 rm -rf "$app/config/doc"
+(cd "$repo" && find plugins -name '*.py' -print0) | while IFS= read -r -d '' f; do
+  tr -d '\r' < "$repo/$f" > "$work/file"
+  install -D -m 644 "$work/file" "$app/$f"
+done
 chmod +x "$app"/app/*.sh
 (cd "$repo/image/rootfs" && find . -type f -print0) | while IFS= read -r -d '' f; do
   mode=644; case "$f" in ./usr/local/bin/*) mode=755 ;; esac
@@ -184,6 +188,7 @@ in_root "$run" dpkg-query -W -f '${Package} ${Version}\n' > "$app/packages.txt"
 step "Check"
 in_root "$run" su lio -c 'set -e; source /usr/lib/lio-sam/env.sh; cd /opt/lio-sam/scripts
   python3 -c "import rosbags.highlevel, laspy, lazrs, scipy, pyproj, tkinter, rosbag2_py, numpy; assert numpy.__version__ < \"2\", numpy.__file__"
+  (cd .. && python3 -c "import plugins.params.tab")
   ros2 pkg executables lio_sam; ros2 pkg prefix rviz2; rm -r ~/LIO-SAM'
 
 step "Pack"

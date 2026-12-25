@@ -20,7 +20,8 @@ Run it again with a newer `.wsl` to update. Uninstall in **Settings > Apps > LIO
 1. Open **LIO-SAM Studio** from the Start menu, then **Survey Processing**.
 2. **Browse** to the recording's folder. Windows drives are under `/mnt`: `D:\bags` is `/mnt/d/bags`.
 3. Choose a **Configuration** that fits the lidar; `params_ouster64_own_imu.yaml` is for an Ouster with 64 channels and its
-   built-in IMU, `params_ouster64.yaml` for one with a MicroStrain IMU, the others for a Velodyne with 16 channels. **Edit** changes topics, channels (`N_SCAN`) and the rest.
+   built-in IMU, `params_ouster64.yaml` for one with a MicroStrain IMU, the others for a Velodyne with 16 channels. **Edit** shows the whole
+   file as text; the **Advanced** tab is a form for it.
 4. **Start SLAM**. RViz shows the map growing.
 5. When playback has finished and RViz has stopped moving, **Save Map & Convert**.
 
@@ -31,21 +32,24 @@ map; try it only on short recordings.
 
 ## Tune the map
 
-**Advanced**, in Survey Processing, shows the SLAM settings of the chosen configuration in tabs, each with its default and what it does.
+The **Advanced** tab has the settings of the chosen **Configuration**, each with what it does.
 
-- **Start SLAM** uses the values as shown, saved or not. Each map's folder has a `params.yaml` with the settings it was made with,
-  so runs can be compared.
-- **Save** changes the configuration, **Save as** makes a new one, **Defaults** fills in the original values.
-- LIO-SAM reads the settings when it starts: press **Stop**, then **Start SLAM** to try new ones.
+1. **Fill in from** a preset: survey grade, or medium accuracy, slow or fast. It leaves the lidar and IMU settings alone.
+2. Change values. An orange dot marks what is not saved yet; a red message says what cannot work.
+3. **Start SLAM** on the Map tab uses the values as shown, saved or not. LIO-SAM reads them when it starts: press **Stop**, then
+   **Start SLAM** to try new ones.
+4. Each map's folder has a `params.yaml` with the settings it was made with, so runs can be compared.
+5. **Save** changes the configuration, **Save as** makes a new one. **Fill in from > As installed** brings back the original values.
 
 | To | Try |
 |---|---|
-| Suit the place | Features: surface spacing 0.4 and edge spacing 0.2 outdoors; 0.2 and 0.1 indoors |
-| Keep up with the recording | Mapping: new keyframe after 1.0 m; Lidar: every 2nd ring with 64 or more; larger spacings; or a lower playback speed |
-| Join a path that returns to its start | Loop closure: search within a distance larger than the drift |
+| Suit the place | `odometrySurfLeafSize` and `mappingSurfLeafSize` 0.4, `mappingCornerLeafSize` 0.2 outdoors; half of that indoors |
+| Keep up with the recording | `surroundingkeyframeAddingDistThreshold` 1.0; `downsampleRate` 2 with 64 channels or more; larger leaf sizes; or a lower playback speed |
+| Join a path that returns to its start | `historyKeyframeSearchRadius` larger than the drift |
+| Undo a wrong loop that bends the map | a smaller `historyKeyframeFitnessScore` |
 
-Change one thing at a time. GPS settings are not shown, because the app does not play GPS. They and the few others left out are
-still in the file: **Edit**.
+Change one thing at a time. The GPS and landmark settings have no effect, because the app does not play GPS. The few settings that
+are not in the form are listed at its end.
 
 ## Without the app
 
