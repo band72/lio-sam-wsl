@@ -18,7 +18,7 @@ Run it again with a newer `.wsl` to update. Uninstall in **Settings > Apps > LIO
 1. Open **LIO-SAM Studio** from the Start menu, then **Survey Processing**.
 2. **Browse** to the recording's folder. Windows drives are under `/mnt`: `D:\bags` is `/mnt/d/bags`.
 3. Choose a **Configuration** that fits the lidar; `params_ouster64.yaml` is for an Ouster with 64 channels, the others are for
-   a Velodyne with 16. **Edit** changes topics, channels (`N_SCAN`) and the rest.
+   a Velodyne with 16. **Edit** changes topics, channels (`N_SCAN`) and the rest as text; the **Advanced** tab is a form for them.
 4. **Start SLAM**. RViz shows the map growing.
 5. When playback has finished and RViz has stopped moving, **Save Map & Convert**.
 
@@ -26,6 +26,24 @@ Maps are in `Documents\LIO-SAM\maps`, settings in `Documents\LIO-SAM\config`.
 
 **Playback speed** is 0.4 by default, so a 10-minute recording takes 25 minutes. Faster playback can lose scans, which ruins the
 map; try it only on short recordings.
+
+## Tune SLAM
+
+The **Advanced** tab has the settings in the chosen **Configuration**, each with what it does.
+
+1. **Fill in from** a preset: survey grade, or medium accuracy, slow or fast. It leaves the lidar and IMU settings alone.
+2. Change values. An orange dot marks what is not saved yet; a red message says what cannot work.
+3. **Save**, or **Save as** to keep the old settings and start a new file. **As installed** puts back the original values.
+4. **Start SLAM** on the Map tab. Changes made while it runs count from the next start.
+
+| Problem | Try |
+|---|---|
+| Too slow, or scans are lost | Larger leaf sizes, larger keyframe distances, more `numberOfCores`, slower playback |
+| Blurred or doubled walls | Smaller leaf sizes, a shorter `lidarMaxRange`, and check the IMU's `extrinsicRot` |
+| The path does not close | A larger `historyKeyframeSearchRadius`; if loops are found but refused, a larger `historyKeyframeFitnessScore` |
+| A wrong loop bends the map | A smaller `historyKeyframeFitnessScore` or `historyKeyframeSearchRadius` |
+
+Change one thing at a time. LIO-SAM-V2 does not give exactly the same map twice, so small differences may mean nothing.
 
 ## Without the app
 
