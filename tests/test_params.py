@@ -15,6 +15,9 @@ from unittest import mock
 
 import yaml
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_recordings import make_ros2  # noqa: E402
+
 INSTALLED = os.environ.get("LIO_SAM_ROOT")
 REPO = Path(INSTALLED or Path(__file__).resolve().parent.parent)
 UPSTREAM = Path(os.environ.get("UPSTREAM") or INSTALLED or REPO / "upstream")
@@ -310,6 +313,8 @@ class StudioTest(Folder):
         shutil.copytree(CONFIG, self.app_dir / "config")
         shutil.copytree(REPO / "plugins", self.app_dir / "plugins")
         shutil.copy(UPSTREAM / "lio_sam_gui.py", self.app_dir)
+        shutil.copytree(REPO / "image/scripts", self.app_dir / "scripts")
+        self.bag = make_ros2(self.dir / "some" / "bag")
 
     def open(self):
         for name in ("lio_sam_gui", "lio_sam_studio"):
@@ -324,7 +329,7 @@ class StudioTest(Folder):
         hub = lio_sam_studio.StudioHub(root)
         hub.open_tool("survey", lio_sam_gui.LIOSAMApp)
         app = hub.windows["survey"][1]
-        app.bag_path_var.set("/some/bag")
+        app.bag_path_var.set(str(self.bag))
         app.run_slam_pipeline = mock.Mock()
         self.box = mock.patch.object(lio_sam_gui, "messagebox").start()
         self.tab_box = mock.patch.object(tab_module, "messagebox").start()
@@ -367,7 +372,7 @@ class StudioTest(Folder):
         self.assertEqual(app.advanced.vars["N_SCAN"].get(), "64")
 
     def test_works_without_the_plugin(self):
-        shutil.rmtree(self.app_dir / "plugins")
+        shutil.rmtree(self.app_dir / "plugins/params")
         _, hub, app, run = self.open()
         self.assertIsNone(app.advanced)
         app.start_slam()

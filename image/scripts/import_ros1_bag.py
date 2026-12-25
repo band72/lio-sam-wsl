@@ -10,6 +10,7 @@ convert_ros1_bag.py, which also matches their clocks and axes. Prints "PROGRESS 
 import argparse
 import os
 import shutil
+import signal
 import sys
 import time
 
@@ -149,6 +150,7 @@ def main():
     out = args.output or os.path.splitext(args.bag)[0] + "_ros2"
     if os.path.exists(out):
         sys.exit(f"ERROR: {out} already exists")
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("ERROR: cancelled"))  # so that the clean-up below also runs then
     started = time.time()
     try:
         settings = convert(args.bag, out, args.lidar, args.imu)

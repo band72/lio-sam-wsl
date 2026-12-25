@@ -90,7 +90,6 @@ ROS stops if a decimal setting is written without a point, such as `1` for `1.0`
 - Accuracy against surveyed control points
 - Why the recording with the Ouster's own IMU drifts
 - Whether uninstalling works, and any PC other than the one above
-- The app's **Import ROS 1 .bag** button itself; the import program behind it is tested
 - Other lidars than 16 and 64 channels
 
 What to do about these: [future expansion](future.md).

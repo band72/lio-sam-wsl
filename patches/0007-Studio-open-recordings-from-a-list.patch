@@ -1,0 +1,457 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: lio-sam-wsl <noreply@github.com>
+Date: Fri, 25 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Studio: open recordings from a list
+
+One button, "Open recording...", shows the recordings it finds (plugins/recordings)
+instead of asking for a folder without showing any file. ROS 1 recordings are converted
+from there; Stop cancels that. Recordings are checked before a run starts: that they are
+complete and that their topics fit the settings. Errors in threads and in the window are
+shown instead of passing unseen, and threads reach the window only through a queue.
+---
+ app/lio_sam_studio.py |   4 +-
+ lio_sam_gui.py        | 237 +++++++++++++++++++++++++++++++++++++++-----------
+ 2 files changed, 190 insertions(+), 51 deletions(-)
+
+diff --git a/app/lio_sam_studio.py b/app/lio_sam_studio.py
+index 4f5b365..6b70f95 100644
+--- a/app/lio_sam_studio.py
++++ b/app/lio_sam_studio.py
+@@ -85,7 +85,7 @@ class StudioHub:
+         top.protocol("WM_DELETE_WINDOW", lambda: self.close_tool(name))
+ 
+     def _busy(self, app):
+-        return bool(app.lio_process or app.bag_process)
++        return bool(app.lio_process or app.bag_process or app.import_process)
+ 
+     def _shutdown(self, app):
+         app.stop_all()
+@@ -109,7 +109,7 @@ class StudioHub:
+         busy = [n for n, (_, a) in self.windows.items() if self._busy(a)]
+         if busy and not messagebox.askyesno(
+                 "Quit LIO-SAM Studio",
+-                "SLAM is still running.\nStop everything and quit?"):
++                "SLAM or a conversion is still running.\nStop everything and quit?"):
+             return
+         for _, app in self.windows.values():
+             try:
+diff --git a/lio_sam_gui.py b/lio_sam_gui.py
+index 146c378..5df920a 100644
+--- a/lio_sam_gui.py
++++ b/lio_sam_gui.py
+@@ -1,14 +1,16 @@
+ #!/usr/bin/env python3
+ import tkinter as tk
+-from tkinter import filedialog, messagebox, ttk
++from tkinter import messagebox, ttk
+ import subprocess
+ import threading
+ import os
++import queue
+ import shlex
+ import shutil
+ import signal
+ import sys
+ import time
++import traceback
+ 
+ WORKSPACE_DIR = os.path.dirname(os.path.abspath(__file__))
+ # Folders, each with an environment variable to change it
+@@ -19,6 +21,15 @@ MAPS_DIR = os.environ.get("LIO_SAM_MAPS_DIR") or os.path.join(WORKSPACE_DIR, "ma
+ # The settings of the current run
+ RUN_SETTINGS = os.path.join(os.path.expanduser("~"), ".cache", "lio-sam", f"settings-{os.getpid()}.yaml")
+ 
++# The folder of the recording that was opened last
++LAST_FOLDER = os.path.join(CONFIG_DIR, "last-folder.txt")
++
++if WORKSPACE_DIR not in sys.path:
++    sys.path.insert(0, WORKSPACE_DIR)
++from plugins.recordings.files import ROS1, RecordingError, inspect, linux_path, places, shown_path, size_text  # noqa: E402
++from plugins.recordings.picker import Picker  # noqa: E402
++from scripts.play_bag import check_topics, topics_from_params  # noqa: E402
++
+ # The Advanced tab is a plugin: without its folder the app has only the Map tab
+ if os.path.isdir(os.path.join(WORKSPACE_DIR, "plugins", "params")):
+     from plugins.params.tab import AdvancedTab
+@@ -37,8 +48,15 @@ class LIOSAMApp:
+         
+         self.lio_process = None
+         self.bag_process = None
++        self.import_process = None
++        self.recording = None  # the one of the current run
+         
++        self._calls = queue.SimpleQueue()  # what other threads want done in the window, see _later
+         self.setup_ui()
++        self._run_calls()
++        self.root.bind("<Destroy>", self._closed, add="+")
++        # Without a console window, an unexpected error would otherwise pass unseen
++        self.root._root().report_callback_exception = self._unexpected
+         
+     def setup_ui(self):
+         tabs = ttk.Notebook(self.root)
+@@ -50,12 +68,11 @@ class LIOSAMApp:
+         frame_top.pack(fill=tk.X)
+         
+         # Bag File Selection
+-        tk.Label(frame_top, text="ROS 2 Bag:").grid(row=0, column=0, sticky="w", pady=5)
++        tk.Label(frame_top, text="Recording:").grid(row=0, column=0, sticky="w", pady=5)
+         self.bag_path_var = tk.StringVar()
+         tk.Entry(frame_top, textvariable=self.bag_path_var, width=50).grid(row=0, column=1, padx=5)
+-        tk.Button(frame_top, text="Browse", command=self.browse_bag).grid(row=0, column=2)
+-        self.btn_import = tk.Button(frame_top, text="Import ROS 1 .bag…", command=self.import_ros1_bag)
+-        self.btn_import.grid(row=0, column=3, padx=5)
++        self.btn_import = tk.Button(frame_top, text="Open recording…", command=self.browse_bag)
++        self.btn_import.grid(row=0, column=2, padx=5)
+         
+         # Config Selection
+         tk.Label(frame_top, text="Configuration:").grid(row=1, column=0, sticky="w", pady=5)
+@@ -155,66 +172,120 @@ class LIOSAMApp:
+         tk.Button(btn_frame, text="Save", bg="#2196F3", fg="white", command=save_file).pack(side=tk.RIGHT, padx=10)
+         tk.Button(btn_frame, text="Cancel", command=top.destroy).pack(side=tk.RIGHT)
+ 
+-    def _bags_dir(self):
+-        return BAGS_DIR if os.path.isdir(BAGS_DIR) else os.path.expanduser("~")
++    def _start_folder(self):
++        try:
++            with open(LAST_FOLDER, encoding="utf-8") as f:
++                last = f.read().strip()
++            if last and os.path.isdir(last):
++                return last
++        except (OSError, ValueError):
++            pass
++        return next((path for _, path in places(BAGS_DIR)), os.path.expanduser("~"))
+ 
+     def browse_bag(self):
+-        path = filedialog.askdirectory(title="Select ROS 2 Bag Directory", initialdir=self._bags_dir())
+-        if path:
+-            self.bag_path_var.set(path)
++        Picker(self.root, self._start_folder(), places(BAGS_DIR), self._opened)
++
++    def _opened(self, recording):
++        """The user chose a recording that can be used."""
++        try:
++            with open(LAST_FOLDER, "w", encoding="utf-8") as f:
++                f.write(os.path.dirname(recording.path))
++        except (OSError, ValueError):
++            pass  # only a convenience
++        if recording.kind == ROS1:
++            self.import_ros1_bag(recording)
++        else:
++            self._use_converted(recording.path)
+ 
+-    def import_ros1_bag(self):
++    def import_ros1_bag(self, recording):
+         """Convert a ROS 1 .bag into a LIO-SAM-ready ROS 2 bag."""
+-        src = filedialog.askopenfilename(title="Select ROS 1 .bag", initialdir=self._bags_dir(),
+-                                         filetypes=[("ROS 1 bag", "*.bag"), ("All files", "*")])
+-        if not src:
++        if self.import_process:
++            messagebox.showerror("Open recording", "Another recording is still being converted.")
+             return
+-        out = os.path.splitext(src)[0] + "_ros2"
+-        if os.path.exists(os.path.join(out, "metadata.yaml")):
+-            self.log(f"=> Using existing converted bag: {out}")
++        src, out = recording.path, os.path.splitext(recording.path)[0] + "_ros2"
++        if os.path.exists(out):
++            try:
++                problem = inspect(out).problem
++            except RecordingError as e:
++                problem = str(e)
++            if problem:
++                messagebox.showerror("Open recording", f"This recording was converted before, but the result cannot be used:\n"
++                                     f"{shown_path(out)}\n\n{problem}\n\nDelete that folder and try again.")
++                return
++            self.log(f"=> Using the recording as converted before: {shown_path(out)}")
+             self._use_converted(out)
+             return
+-        if os.path.exists(out):
+-            messagebox.showerror("Error", f"Output folder exists but is incomplete:\n{out}\n\nDelete it and try again.")
++        folder = os.path.dirname(out)
++        try:
++            free = shutil.disk_usage(folder).free
++        except OSError as e:
++            messagebox.showerror("Open recording", f"The folder cannot be used: {e}")
+             return
++        if not os.access(folder, os.W_OK):
++            messagebox.showerror("Open recording", f"The converted recording goes beside the original, but nothing can be written in\n"
++                                 f"{shown_path(folder)}\n\nCopy the recording to another folder first.")
++            return
++        if free < recording.size * 1.05:
++            messagebox.showerror("Open recording", f"Not enough free space to convert this recording: it needs {size_text(recording.size * 1.05)}, "
++                                 f"and {size_text(free)} is free in\n{shown_path(folder)}")
++            return
++        if not messagebox.askokcancel("Open recording", f"{os.path.basename(src)} is a ROS 1 recording and must be converted once.\n\n"
++                                      f"This writes about {size_text(recording.size)} to\n{shown_path(out)}\n\nThe original is kept. Convert it now?"):
++            return
++        script = os.path.join(self.workspace_dir, "scripts", "import_ros1_bag.py")
++        try:
++            process = subprocess.Popen([sys.executable, script, src, "-o", out], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
++                                       stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
++        except OSError as e:
++            messagebox.showerror("Open recording", f"The conversion could not start: {e}")
++            return
++        self.import_process = process
+         self.btn_import.config(state=tk.DISABLED)
++        self.btn_run.config(state=tk.DISABLED)
++        self.btn_stop.config(state=tk.NORMAL)
+         self.log("==================================================")
+-        self.log(f"=> Converting {os.path.basename(src)} (this can take 10+ minutes for large bags)...")
+-        script = os.path.join(self.workspace_dir, "scripts", "import_ros1_bag.py")
++        self.log(f"=> Converting {os.path.basename(src)} (large recordings take some minutes; Stop cancels)...")
+ 
+         def run():
+-            proc = subprocess.Popen([sys.executable, script, src, "-o", out],
+-                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+             last = -10
+-            for line in iter(proc.stdout.readline, ''):
++            for line in iter(process.stdout.readline, ""):
+                 line = line.rstrip()
+                 if line.startswith("PROGRESS"):
+-                    pct = int(line.split()[1])
++                    try:
++                        pct = int(line.split()[1])
++                    except (IndexError, ValueError):
++                        continue
+                     if pct - last >= 5:
+                         last = pct
+-                        self.root.after(0, self.log, f"   ... {pct}%")
++                        self.log(f"   ... {pct}%")
+                 elif line:
+-                    self.root.after(0, self.log, line)
+-            ok = proc.wait() == 0
+-            self.root.after(0, self._import_done, ok, out)
++                    self.log(line)
++            process.stdout.close()
++            self._later(self._import_done, process.wait() == 0, out, process)
+ 
+         threading.Thread(target=run, daemon=True).start()
+ 
+-    def _import_done(self, ok, out):
++    def _import_done(self, ok, out, process):
++        if self.import_process is not process:
++            return  # cancelled
++        self.import_process = None
+         self.btn_import.config(state=tk.NORMAL)
++        self.btn_run.config(state=tk.NORMAL)
++        self.btn_stop.config(state=tk.DISABLED)
+         if ok:
+             self.log("=> Conversion finished.")
+             self._use_converted(out)
+         else:
+             self.log("=> Conversion FAILED, see messages above.")
++            messagebox.showerror("Open recording", "The recording could not be converted. The console output says why.")
+ 
+     def _use_converted(self, out):
+-        self.bag_path_var.set(out)
++        self.bag_path_var.set(shown_path(out))
+         # The importer writes the name of the settings file that fits, if there is one.
+         try:
+             with open(os.path.join(out, "lio_sam_settings.txt"), encoding="utf-8") as f:
+                 settings = f.read().strip()
+-        except OSError:
++        except (OSError, ValueError):
+             settings = ""
+         if settings in self.config_dropdown['values']:
+             self.config_var.set(settings)
+@@ -223,10 +294,36 @@ class LIOSAMApp:
+         else:
+             self.log("=> Choose or edit a configuration that fits the lidar, then click 'Start SLAM'.")
+             
++    def _later(self, function, *args):
++        """Runs something in the window's thread. Tk itself is not to be called from any other thread."""
++        self._calls.put((function, args))
++
++    def _run_calls(self):
++        self._timer = self.root.after(50, self._run_calls)  # first, so that an error below does not end this
++        end = time.monotonic() + 0.05  # so that much output does not block the window
++        while time.monotonic() < end:
++            try:
++                function, args = self._calls.get_nowait()
++            except queue.Empty:
++                return
++            function(*args)
++
++    def _closed(self, event):
++        if event.widget is self.root:
++            self.root.after_cancel(self._timer)
++
++    def _unexpected(self, kind, error, trace):
++        traceback.print_exception(kind, error, trace)  # goes to studio.log
++        try:
++            self.log(f"=> ERROR: {kind.__name__}: {error}")
++        except tk.TclError:
++            pass  # the window is closed
++        messagebox.showerror("Unexpected error", f"Something went wrong: {kind.__name__}: {error}")
++
+     def log(self, message):
+         # Tk is not thread-safe: hop to the main thread when called from a worker.
+         if threading.current_thread() is not threading.main_thread():
+-            self.root.after(0, self.log, message)
++            self._later(self.log, message)
+             return
+         self.console.insert(tk.END, message + "\n")
+         # Cap the console so long SLAM runs don't make the widget (and the GUI) sluggish.
+@@ -237,13 +334,24 @@ class LIOSAMApp:
+ 
+     def stream_output(self, process):
+         for line in iter(process.stdout.readline, ''):
+-            self.root.after(0, self.log, line.strip())
++            self.log(line.strip())
+             
+     def start_slam(self):
+-        bag_file = self.bag_path_var.get()
+-        if not bag_file:
+-            messagebox.showerror("Error", "Please select a ROS 2 bag file first.")
++        if self.import_process:
++            messagebox.showerror("Open recording", "Wait until the recording is converted.")
++            return
++        try:
++            recording = inspect(linux_path(self.bag_path_var.get()))
++        except RecordingError as e:
++            messagebox.showerror("Open recording", str(e))
+             return
++        if recording.problem:
++            messagebox.showerror("Open recording", f"This recording cannot be used:\n{shown_path(recording.path)}\n\n{recording.problem}")
++            return
++        if recording.kind == ROS1:  # typed or pasted
++            self.import_ros1_bag(recording)
++            return
++        bag_file = recording.path
+         try:
+             rate = float(self.rate_var.get())
+             if not 0 < rate <= 10:
+@@ -257,9 +365,14 @@ class LIOSAMApp:
+             os.makedirs(os.path.dirname(RUN_SETTINGS), exist_ok=True)
+             with open(RUN_SETTINGS, "w", encoding="utf-8") as f:
+                 f.write(settings)
++            wrong = check_topics(topics_from_params(RUN_SETTINGS), recording.topics) if recording.topics is not None else None
+         except Exception as e:
+             messagebox.showerror("Settings", str(e))
+             return
++        if wrong:
++            messagebox.showerror("Settings", f"{self.config_var.get()} does not fit this recording:\n\n{wrong}")
++            return
++        self.recording = bag_file
+             
+         self.btn_run.config(state=tk.DISABLED)
+         self.btn_stop.config(state=tk.NORMAL)
+@@ -274,6 +387,13 @@ class LIOSAMApp:
+         threading.Thread(target=self.run_slam_pipeline, args=(bag_file, rate), daemon=True).start()
+ 
+     def run_slam_pipeline(self, bag_file, rate):
++        try:
++            self._run_slam_pipeline(bag_file, rate)
++        except Exception as e:  # in a thread of its own, where it would otherwise pass unseen
++            traceback.print_exc()
++            self.log(f"=> ERROR: {type(e).__name__}: {e}. Press Stop, then try again.")
++
++    def _run_slam_pipeline(self, bag_file, rate):
+         config_file = RUN_SETTINGS
+         
+         # Setup ROS environment
+@@ -284,11 +404,17 @@ class LIOSAMApp:
+         self.lio_process = subprocess.Popen(launch_cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, executable='/bin/bash', preexec_fn=os.setsid)
+         
+         # Stream LIO-SAM output
+-        threading.Thread(target=self.stream_output, args=(self.lio_process,), daemon=True).start()
++        lio_process = self.lio_process
++        threading.Thread(target=self.stream_output, args=(lio_process,), daemon=True).start()
+         
+         # Wait 5 seconds for initialization
+         self.log("=> Waiting 5 seconds for LIO-SAM to initialize...")
+         time.sleep(5)
++        if self.lio_process is not lio_process:
++            return  # stopped by the user
++        if lio_process.poll() is not None:
++            self.log("=> ERROR: LIO-SAM could not start, see the messages above. Press Stop, then try again.")
++            return
+         
+         # 2. Play bag
+         self.log(f"=> Playing dataset: {bag_file} at {rate}x")
+@@ -302,20 +428,28 @@ class LIOSAMApp:
+         if self.bag_process is not bag_process:
+             return  # stopped by the user
+         if code != 0:
+-            self.log("=> ERROR: the recording could not be played, see the messages above.")
++            self.log("=> ERROR: the recording could not be played, see the messages above. Press Stop, then try again.")
+             return
+         self.log("=> Bag playback finished! Wait for RViz to stop moving, then click 'Save Map & Convert'.")
+ 
+     def save_map(self):
+         self.btn_save.config(state=tk.DISABLED)
+-        threading.Thread(target=self.run_save_and_convert, daemon=True).start()
++        threading.Thread(target=self.run_save_and_convert, args=(self.convert_var.get(), self.convert_las_var.get()), daemon=True).start()
+ 
+-    def run_save_and_convert(self):
+-        log = lambda msg: self.root.after(0, self.log, msg)  # thread-safe logging
++    def run_save_and_convert(self, ply, las):
++        try:
++            self._save_and_convert(ply, las)
++        except Exception as e:  # in a thread of its own, where it would otherwise pass unseen
++            traceback.print_exc()
++            self.log(f"=> ERROR while saving the map: {type(e).__name__}: {e}")
++        self._later(lambda: self.btn_save.config(state=tk.NORMAL))
++
++    def _save_and_convert(self, ply, las):
++        log = self.log
+         log("==================================================")
+ 
+         # Each save gets its own folder: LIO-SAM deletes the destination folder before saving.
+-        bag_name = os.path.basename(os.path.normpath(self.bag_path_var.get())) or "map"
++        bag_name = os.path.basename(self.recording or "") or "map"
+         out_dir = os.path.join(self.map_dest, f"{bag_name}_{time.strftime('%Y%m%d_%H%M%S')}")
+         # LIO-SAM prepends $HOME to the destination, so save there first and then move the map.
+         rel_dir = f".cache/lio-sam/{time.strftime('%Y%m%d_%H%M%S')}_{os.getpid()}"
+@@ -332,11 +466,9 @@ class LIOSAMApp:
+             log(output.strip().splitlines()[-1] if output.strip() else "")
+         except subprocess.CalledProcessError as e:
+             log("=> ERROR saving map: " + (e.output or str(e)))
+-            self.root.after(0, lambda: self.btn_save.config(state=tk.NORMAL))
+             return
+         if not os.path.exists(os.path.join(saved_dir, "GlobalMap.pcd")):
+             log("=> ERROR: LIO-SAM did not write a map. Has it mapped any scans yet?")
+-            self.root.after(0, lambda: self.btn_save.config(state=tk.NORMAL))
+             return
+         try:
+             os.makedirs(self.map_dest, exist_ok=True)
+@@ -344,11 +476,10 @@ class LIOSAMApp:
+             shutil.copyfile(RUN_SETTINGS, os.path.join(out_dir, "params.yaml"))
+         except OSError as e:
+             log(f"=> ERROR: could not move the map to {out_dir}: {e}\n   It is still in {saved_dir}")
+-            self.root.after(0, lambda: self.btn_save.config(state=tk.NORMAL))
+             return
+         log(f"=> Map saved: {pcd} ({os.path.getsize(pcd) / 1e6:.0f} MB)")
+ 
+-        if self.convert_var.get():
++        if ply:
+             log("=> Converting to GlobalMap.ply...")
+             try:
+                 subprocess.check_output([sys.executable, os.path.join(self.workspace_dir, "scripts", "pcd_to_ply.py"),
+@@ -357,7 +488,7 @@ class LIOSAMApp:
+             except (subprocess.CalledProcessError, FileNotFoundError) as e:
+                 log("=> ERROR converting to PLY: " + getattr(e, "output", str(e)))
+ 
+-        if self.convert_las_var.get():
++        if las:
+             log("=> Converting to GlobalMap.las...")
+             script = os.path.join(self.workspace_dir, "scripts", "pcd_to_las.py")
+             try:
+@@ -368,9 +499,17 @@ class LIOSAMApp:
+                 log("=> ERROR converting to LAS: " + e.output)
+ 
+         log(f"=> Done. Files are in {out_dir}")
+-        self.root.after(0, lambda: self.btn_save.config(state=tk.NORMAL))
+ 
+     def stop_all(self):
++        if self.import_process:
++            process, self.import_process = self.import_process, None
++            try:
++                process.terminate()  # it then deletes what it has written
++                process.wait(10)
++            except (OSError, subprocess.TimeoutExpired):
++                pass
++            self.btn_import.config(state=tk.NORMAL)
++            self.log("=> Conversion cancelled.")
+         self.log("=> Stopping processes...")
+         if self.bag_process:
+             try:
