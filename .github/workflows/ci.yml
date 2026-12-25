@@ -16,7 +16,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Launcher and installer logic (Windows PowerShell 5.1)
         shell: cmd
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\test-windows.ps1
@@ -25,11 +25,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Check the shell scripts
-        run: shellcheck -x -e SC1090,SC1091 image/build.sh tests/smoke.sh image/rootfs/usr/local/bin/*
+        # SC1090, SC1091: ROS 2's setup files are not on this machine. SC2016: those variables are for the image to expand.
+        run: shellcheck -x -e SC1090,SC1091,SC2016 image/build.sh tests/smoke.sh image/rootfs/usr/local/bin/*
       - name: Build the image
         run: sudo image/build.sh --work /mnt/lio-sam-image --out "$PWD/dist" --version "${GITHUB_REF_NAME//\//-}"
       - name: Map a simulated recording in the finished image
