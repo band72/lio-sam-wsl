@@ -32,8 +32,8 @@ jobs:
       - name: Settings files, the Advanced tab and opening recordings
         run: |
           for p in patches/*.patch; do patch -d upstream -p1 --fuzz=0 -s < "$p"; done
-          xvfb-run /usr/bin/python3 tests/test_params.py -v
-          xvfb-run /usr/bin/python3 tests/test_recordings.py -v
+          # One display for both: a second one started right away can fail
+          xvfb-run sh -ec '/usr/bin/python3 tests/test_params.py -v; /usr/bin/python3 tests/test_recordings.py -v'
 
   image:
     runs-on: ubuntu-24.04
