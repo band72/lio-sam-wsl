@@ -17,13 +17,13 @@ none of this shows survey-grade accuracy.
 | | **this app**, keyframes 1 m apart | **0.30 m** | 0.73 m | 1.72 m |
 | | lio-sam-offline, keyframes 1 m apart | 0.31 m | 0.67 m | 1.63 m |
 | | LIO-SAM-V2 before, three runs | 4.2, 8.2, 9.9 m | 14-36 m | 16-43 m |
-| KITTI `2011_09_30_drive_0028`, 4.2 km (3D) | this app, without 85-125 s | 2.6 m | 5.0 m | 8.0 m |
-| | this app, whole drive | 3.2 m | 12.8 m | 58.9 m |
+| KITTI `2011_09_30_drive_0028`, 4.2 km (3D) | this app, two runs, without 85-125 s | 2.6, 2.6 m | 5.0, 4.9 m | 8.0, 8.3 m |
+| | this app, two runs, whole drive | 3.2, 3.1 m | 12.8, 12.4 m | 58.9, 59.0 m |
 
 - **Campus** is LIO-SAM's `campus_small_dataset`. Our two maps differ by at most 0.28 m; the three earlier ones differed by 17 m
   or more from each other. The figures for lio-sam-offline and LIO-SAM-V2 come from paths stored in lio-sam-offline, scored the same way.
 - **KITTI**: between 85 and 125 s the GPS is wrong, not the map. Its height goes from 124 to over 160 and down to 98 m in
-  about 20 s, at 10 m/s. One run only. It used the settings LIO-SAM gives for KITTI, which the app does not include yet.
+  about 20 s, at 10 m/s. Both runs mapped 5,159 of 5,177 scans, with the values in `params_kitti.yaml`.
 - **Simulated room**, 30 s, true path known: median 1 cm, largest 6 cm, for both a 9-axis and a 6-axis IMU.
 
 ## Lost data ruins maps

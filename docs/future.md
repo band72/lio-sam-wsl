@@ -27,7 +27,7 @@ Test on KITTI and campus, by using part of the GPS and checking against the rest
 
 ## 3. More recordings
 
-- Ready-made settings for KITTI and for 32 and 128 channels
+- Ready-made settings for 32 and 128 channels
 - Choosing the lidar and IMU in the app when a recording has several; now only in a terminal
 - Raw Velodyne packets
 - Livox and other lidars without rings: needs other feature code, so a larger step
