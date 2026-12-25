@@ -34,7 +34,10 @@ Patch 0001 makes the queues between them deep and reliable, and playback does th
 already had reliable queues in part.
 
 Playback faster than the PC can follow loses data again. 0.4x is safe on this PC, which was mostly idle at that speed. At 1.0x
-the simulated recording gave 242 keyframes here but 203 on GitHub's smaller machine, possibly for this reason.
+the simulated recording gives 242 keyframes here, 203 on GitHub's smaller machine and 147 here when limited to 2 threads.
+
+A PC that falls behind could also **crash** the IMU program: LIO-SAM read from an empty queue when all IMU data was older than the
+latest lidar position. This happened once on GitHub. Patch 0005 fixes it, and `tests/test_late_imu.py` checks it.
 
 LIO-SAM-V2 also ignored the `sensor` setting and always assumed an Ouster, so it could not read Velodyne recordings. Patch 0001 fixes that.
 
@@ -76,6 +79,8 @@ ROS stops if a decimal setting is written without a point, such as `1` for `1.0`
 - WSL's DNS server may not answer over TCP and may hang on the SRV queries `apt` makes, so downloads stall without an error.
   `image/build.sh` avoids both, uses IPv4 and retries with a time limit.
 - Mounts made while building spread to the whole distro and can stop it from opening new sessions. The build uses its own private mounts.
+- With mirrored networking (`networkingMode=mirrored`), ROS programs that start later cannot find the first one on a channel. The app is
+  not affected, because `ros2 launch` is always first; two programs started by hand are. Seen in 8 of 8 tries on this PC.
 - A distro is replaced as a whole on update, so maps and settings live in `Documents\LIO-SAM`.
 - Files read by Linux must have LF line endings; git on Windows may give them CRLF. The build converts them.
 - RViz runs with the graphics card (OpenGL 4.5) through WSLg.
