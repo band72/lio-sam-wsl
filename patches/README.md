@@ -10,6 +10,7 @@ Changes to LIO-SAM-V2, applied in name order by `image/build.sh` to a copy of th
 | `0003-Accept-IMUs-without...` | `imuHasOrientation: false` works out roll and pitch from gravity and the gyroscope, as lio-sam-offline does; settings for an Ouster 64 with its own IMU; the app imports any ROS 1 recording |
 | `0004-Studio-Advanced-tab...` | Tabs in the survey window, the second from the [params plugin](../plugins/params/README.md); runs use the settings as shown, and every map keeps a copy |
 | `0005-Do-not-crash...` | imuPreintegration crashed when the IMU fell behind the lidar, mostly on slow PCs |
+| `0006-Settings-for-KITTI...` | `params_kitti.yaml`, for KITTI's raw recordings; the import picks it by itself |
 
 To change one: clone LIO-SAM-V2 at the pinned commit with `core.autocrlf=false`, `git am` the patches, edit and commit, then
 `git format-patch --zero-commit --no-signature -o PATH_TO/patches <pinned commit>`.

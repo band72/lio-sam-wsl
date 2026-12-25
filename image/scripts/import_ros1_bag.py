@@ -75,7 +75,10 @@ def has_orientation(imu):
     return imu.orientation_covariance[0] != -1 and np.linalg.norm([q.x, q.y, q.z, q.w]) > 0.1
 
 
-def settings_for(lidar, channels, columns, oriented, same_device):
+def settings_for(lidar, channels, columns, oriented, same_device, timed, imu_frame):
+    # The mounting in this file is that of KITTI's car, so it must not be taken for another recording's.
+    if lidar == "velodyne" and channels == 64 and oriented and not timed and imu_frame.strip("/") == "imu_enu_link":
+        return "params_kitti.yaml"
     if lidar == "ouster" and channels == 64 and columns == 1024 and not oriented and same_device:
         return "params_ouster64_own_imu.yaml"
     if lidar == "velodyne" and channels == 16 and oriented:
@@ -128,7 +131,8 @@ def convert(path, out, lidar_topic, imu_topic):
                     log(f"PROGRESS {percent}")
                     last = percent
     log(f"Wrote {count[CLOUD]} scans and {count[IMU]} IMU samples to {out}")
-    settings = settings_for(lidar, channels, cloud.width if cloud.height > 1 else 0, oriented, same_device)
+    settings = settings_for(lidar, channels, cloud.width if cloud.height > 1 else 0, oriented, same_device,
+                            any(f.name in ("t", "time") for f in cloud.fields), imu.header.frame_id)
     if not settings:
         log(f"No ready-made settings fit. Copy the closest file and set sensor: {lidar}, N_SCAN: {channels}, Horizon_SCAN, "
             f"imuHasOrientation: {'true' if oriented else 'false'}, and extrinsicRot/extrinsicTrans for how the IMU is mounted.")

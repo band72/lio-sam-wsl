@@ -20,7 +20,7 @@ Run it again with a newer `.wsl` to update. Uninstall in **Settings > Apps > LIO
 1. Open **LIO-SAM Studio** from the Start menu, then **Survey Processing**.
 2. **Browse** to the recording's folder. Windows drives are under `/mnt`: `D:\bags` is `/mnt/d/bags`.
 3. Choose a **Configuration** that fits the lidar; `params_ouster64_own_imu.yaml` is for an Ouster with 64 channels and its
-   built-in IMU, `params_ouster64.yaml` for one with a MicroStrain IMU, the others for a Velodyne with 16 channels. **Edit** shows the whole
+   built-in IMU, `params_ouster64.yaml` for one with a MicroStrain IMU, `params_kitti.yaml` for KITTI's raw recordings only, the others for a Velodyne with 16 channels. **Edit** shows the whole
    file as text; the **Advanced** tab is a form for it.
 4. **Start SLAM**. RViz shows the map growing.
 5. When playback has finished and RViz has stopped moving, **Save Map & Convert**.
@@ -84,7 +84,7 @@ Compare the map with control before using it for survey work. More detail: [find
 |---|---|
 | Simulated room, 30 s | path within about 6 cm, typically 1 cm |
 | LIO-SAM's `campus_small_dataset`, a 545 m path with a VLP-16 | typically 0.30 m from GPS, at most 1.7 m, in both of two runs, which differ by at most 0.3 m; as good as lio-sam-offline |
-| KITTI `2011_09_30_drive_0028`, a 4.2 km drive | typically 2.6 m from GPS, at most 8 m, after fitting the map onto the GPS track; one run. Leaves out 85-125 s, where the GPS is wrong: its height falls almost 80 m in 10 s |
+| KITTI `2011_09_30_drive_0028`, a 4.2 km drive | typically 2.6 m from GPS, at most 8.3 m, in both of two runs, after fitting the map onto the GPS track. Leaves out 85-125 s, where the GPS is wrong: its height falls almost 80 m in 10 s |
 | A 6-minute recording with an Ouster OS1-64 and its own IMU | **not usable**: heights wander by tens of metres, and the map differs from lio-sam-offline's by 60 m |
 
 ## Problems

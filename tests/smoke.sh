@@ -10,6 +10,7 @@ export LIO_SAM_HOME="$work/home with spaces"
 source /usr/lib/lio-sam/env.sh
 set -u
 python3 "$tests/test_params.py"  # without a display, only the settings files
+python3 "$tests/test_import.py" "$LIO_SAM_ROOT/scripts" "$LIO_SAM_ROOT/config"
 python3 "$tests/test_late_imu.py" "$LIO_SAM_CONFIG_DIR/params.yaml"
 
 python3 "$tests/make_test_bag.py" "$work/test" --seconds 30
