@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 
-os.environ["ROS_DOMAIN_ID"] = str(1 + os.getpid() % 100)
+os.environ.setdefault("ROS_DOMAIN_ID", str(1 + os.getpid() % 100))  # its own channel; give one each to copies run at once
 import rclpy  # noqa: E402
 from ament_index_python.packages import get_package_prefix  # noqa: E402
 from nav_msgs.msg import Odometry  # noqa: E402
