@@ -8,10 +8,20 @@ app windows and RViz on the Windows desktop, so users never see Linux.
 
 It covers **SLAM: from a recording to a map**. Live recording from a sensor is left out.
 
-> **Status: early.** Works on Windows 11 with a simulated recording; accuracy on a real one is not yet checked. See [TODO.md](TODO.md). Without ROS or WSL, and for more kinds of recordings, there is
+> **Status: early.** Works on Windows 11. On LIO-SAM's campus recording the path is typically 0.3 m from GPS, on a 4.2 km KITTI
+> drive 2.6 m; on another recording the map was clearly wrong
+> ([findings](docs/findings.md#accuracy)). See [TODO.md](TODO.md). Without ROS or WSL, and for more kinds of recordings, there is
 > [lio-sam-win](https://github.com/band72/lio-sam-win).
 
-How to install and use it: the [user guide](docs/README.md).
+## Documentation
+
+| Page | |
+|---|---|
+| [User guide](docs/README.md) | install, make a map, tune it, problems |
+| [Findings](docs/findings.md) | accuracy measured on real recordings, and what was learned |
+| [Future expansion](docs/future.md) | what could come next, and why |
+| [Building the image](image/README.md), [patches](patches/README.md) | for developers |
+| [TODO](TODO.md) | tasks and target versions |
 
 ## How it works
 
@@ -43,7 +53,7 @@ Full version matrix: see [TODO.md](TODO.md#target-platforms-and-versions-reviewe
 | `launcher/` | Windows-side launcher (shortcut target, checks, the `lio-sam-slam` command) |
 | `installer/` | `install.ps1`: install, update and uninstall |
 | `tests/` | A simulated recording mapped inside the image, and tests of the Windows scripts |
-| `docs/` | User and maintainer documentation |
+| `docs/` | User guide, findings, future expansion |
 
 ## Getting the source
 
@@ -70,7 +80,7 @@ powershell -ExecutionPolicy Bypass -File .\installer\install.ps1
 
 ## Known limitations
 
-- LIO-SAM-V2 needs an IMU with orientation (9-axis), and does not give exactly the same map twice
+- LIO-SAM-V2 does not give exactly the same map twice
 - Reading large bags from `C:\` / `D:\` through WSL is much slower than from the distro's own disk
 - RViz runs through WSLg's GPU translation layer; expect lower frame rates than native Linux
 - Some corporate IT policies block virtualization, which rules this route out on those machines

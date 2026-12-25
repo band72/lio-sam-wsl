@@ -39,7 +39,7 @@ GROUPS = (
     )),
     Group("Edges and surfaces", (
         S("edgeThreshold", 1.0, "", "Roughness above which a point counts as an edge", 0),
-        S("surfThreshold", 0.1, "", "Roughness below which a point counts as a surface", 0, above=True),
+        S("surfThreshold", 0.1, "", "Almost no effect: every point that is not an edge is used", 0, above=True),
         S("edgeFeatureMinValidNum", 10, "", "A scan with fewer edge points is not matched to the map", 0),
         S("surfFeatureMinValidNum", 100, "", "A scan with fewer surface points is not matched to the map", 0),
     )),
@@ -52,8 +52,8 @@ GROUPS = (
     )),
     Group("Loop closure", (
         S("loopClosureEnableFlag", True, "", "Corrects drift when the path returns to an earlier place"),
-        S("loopClosureFrequency", 1.0, "Hz", "How often to look for a loop", 0, above=True),
-        S("historyKeyframeSearchRadius", 15.0, "m", "Looks for earlier places within this distance", 0, above=True),
+        S("loopClosureFrequency", 1.0, "Hz", "How often to look for a loop, in time on this PC, not in the recording", 0, above=True),
+        S("historyKeyframeSearchRadius", 15.0, "m", "Looks for earlier places within this distance. Must be more than the drift", 0, above=True),
         S("historyKeyframeSearchTimeDiff", 30.0, "s", "An earlier place must be at least this much older", 0),
         S("historyKeyframeSearchNum", 25, "", "Scans before and after the earlier place to match with", 0),
         S("historyKeyframeFitnessScore", 0.3, "", "Accepts a loop only below this misfit. Smaller is stricter", 0, above=True),
@@ -74,7 +74,7 @@ GROUPS = (
     Group("Speed", (
         S("numberOfCores", 4, "", "Processor cores for matching", 1, 256),
         S("mappingProcessInterval", 0.15, "s", "Least time between two mapped scans. 0 maps every scan", 0),
-        S("downsampleRate", 1, "", "Uses every n-th channel of the lidar. 1 uses all", 1),
+        S("downsampleRate", 1, "", "Uses every n-th channel of the lidar. 1 uses all; 2 is faster with 64 or more", 1),
     )),
     Group("Lidar", (
         S("sensor", "ouster", "", "Format of the points", choices=("velodyne", "ouster"), hardware=True),
@@ -84,6 +84,7 @@ GROUPS = (
     ), "Describes your equipment. Presets do not change it."),
     Group("IMU", (
         S("imuTopic", "imu/data", "", "Name of the IMU topic in the recording", hardware=True),
+        S("imuHasOrientation", True, "", "Off for a 6-axis IMU, such as the one inside an Ouster", hardware=True),
         S("extrinsicTrans", (0.0, 0.0, 0.0), "m", "Where the IMU is, seen from the lidar: x, y, z", hardware=True),
         S("extrinsicRot", IDENTITY, "", "Turns acceleration and rotation from the IMU's axes to the lidar's", hardware=True),
         S("extrinsicRPY", IDENTITY, "", "Turns the IMU's orientation to the lidar's axes", hardware=True),

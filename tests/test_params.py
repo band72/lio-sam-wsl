@@ -1,6 +1,7 @@
 """Tests of plugins/params. The window tests need a display and are skipped without one.
 
-usage: python3 tests/test_params.py        (CONFIG=folder with the settings files, default upstream/config)
+usage: python3 tests/test_params.py
+UPSTREAM: LIO-SAM-V2 with patches/ applied, default upstream/. In the image it tests what is installed there.
 """
 import os
 import re
@@ -14,13 +15,15 @@ from unittest import mock
 
 import yaml
 
-REPO = Path(__file__).resolve().parent.parent
+INSTALLED = os.environ.get("LIO_SAM_ROOT")
+REPO = Path(INSTALLED or Path(__file__).resolve().parent.parent)
+UPSTREAM = Path(os.environ.get("UPSTREAM") or INSTALLED or REPO / "upstream")
 sys.path.insert(0, str(REPO))
 from plugins.params import tab as tab_module  # noqa: E402
 from plugins.params.params_file import ParamsError, ParamsFile  # noqa: E402
 from plugins.params.settings import NOT_SHOWN, PRESETS, SETTINGS, check_together, parse, show  # noqa: E402
 
-CONFIG = Path(os.environ.get("CONFIG", REPO / "upstream/config"))
+CONFIG = UPSTREAM / "config"
 FILES = sorted(CONFIG.glob("params*.yaml"))
 
 
@@ -39,14 +42,14 @@ class Folder(unittest.TestCase):
 
 class SettingsTest(unittest.TestCase):
     def test_every_setting_in_the_files_is_in_the_form_or_explained(self):
-        self.assertEqual(len(FILES), 5)
+        self.assertGreaterEqual(len(FILES), 5)
         for f in FILES:
             self.assertEqual(set(load(f)) - set(SETTINGS) - set(NOT_SHOWN), set(), f.name)
 
+    @unittest.skipIf(INSTALLED, "needs the source code")
     def test_defaults_and_types_are_those_of_lio_sam(self):
-        source = CONFIG.parent / "include/lio_sam/utility.hpp"
+        source = UPSTREAM / "include/lio_sam/utility.hpp"
         code = dict(re.findall(r'declare_parameter\("(\w+)", ([^)]+)\)', source.read_text()))
-        code.setdefault("sensor", '"ouster"')  # patches/0001 adds it
         for name, setting in SETTINGS.items():
             text, kind = code[name], type(setting.default)
             if kind is tuple:
@@ -96,7 +99,7 @@ class ParamsFileTest(Folder):
         new = {}
         for name, s in SETTINGS.items():
             if type(s.default) is bool:
-                new[name] = not load(self.path)[name]
+                new[name] = not ParamsFile(self.path).value(name)
             elif s.choices:
                 new[name] = "ouster"
             elif type(s.default) is str:
@@ -198,7 +201,7 @@ class TabTest(Folder):
         self.assertEqual(self.state(self.tab.btn_save), "disabled")
         self.set("mappingSurfLeafSize", "0.35")
         self.assertEqual(self.tab.edited(), ["mappingSurfLeafSize"])
-        self.assertIn("Not saved yet", self.tab.status["text"])
+        self.assertIn("Not saved", self.tab.status["text"])
         self.assertEqual(load(self.path)["mappingSurfLeafSize"], 0.2)
         self.tab.btn_save.invoke()
         self.assertEqual(load(self.path)["mappingSurfLeafSize"], 0.35)
@@ -254,15 +257,18 @@ class TabTest(Folder):
         self.assertEqual((self.tab.name, self.tab.vars["N_SCAN"].get()), ("params_ouster64.yaml", "64"))
         self.assertEqual(load(self.path)["mappingSurfLeafSize"], 0.35)
 
-    def test_starting_with_unsaved_changes(self):
-        self.assertTrue(self.tab.may_start())
-        self.box.askyesnocancel.assert_not_called()
-        self.set("numberOfCores", "8")
-        for answer, start, cores in ((None, False, 4), (False, True, 4), (True, True, 8)):
-            self.box.askyesnocancel.return_value = answer
-            self.assertEqual(self.tab.may_start(), start)
-            self.assertEqual(load(self.path)["numberOfCores"], cores)
-            self.assertEqual(self.tab.vars["numberOfCores"].get(), "8")
+    def test_text_for_a_run_has_unsaved_changes(self):
+        self.assertEqual(self.tab.current_text(), self.path.read_text())
+        self.set("lidarMaxRange", "80")
+        self.assertIn("lidarMaxRange: 80.0 ", self.tab.current_text())
+        self.assertEqual(load(self.path)["lidarMaxRange"], 1000.0)
+        self.set("lidarMaxRange", "-1")
+        with self.assertRaises(ValueError):
+            self.tab.current_text()
+        self.path.write_text("nothing")
+        self.tab.refresh()
+        with self.assertRaises(ParamsError):
+            self.tab.current_text()
 
     def test_change_made_elsewhere_is_kept(self):
         self.set("numberOfCores", "8")
@@ -278,7 +284,7 @@ class TabTest(Folder):
         text = self.path.read_text()
         self.path.write_text(text.replace("lidarMaxRange: 1000.0", "lidarMaxRange: 80"))
         self.tab.refresh()
-        self.assertIn("ROS 2 will refuse", self.tab.status["text"])
+        self.assertIn("ROS 2 refuses", self.tab.status["text"])
         self.tab.btn_save.invoke()
         self.assertEqual(ParamsFile(self.path).refused(), [])
         for broken, says in (("nothing", "not a LIO-SAM"), (text.replace("N_SCAN: 16", "N_SCAN: [16]"), "wrong form"),
@@ -291,6 +297,83 @@ class TabTest(Folder):
         self.path.write_text(text)
         self.tab.refresh()
         self.assertEqual(self.tab.edited(), [])
+
+
+@unittest.skipUnless(display() and not INSTALLED, "no display, or no source code")
+class StudioTest(Folder):
+    """The whole app, in a folder laid out as in the image."""
+
+    def setUp(self):
+        super().setUp()
+        self.app_dir = self.dir / "app folder"
+        shutil.copytree(UPSTREAM / "app", self.app_dir / "app")
+        shutil.copytree(CONFIG, self.app_dir / "config")
+        shutil.copytree(REPO / "plugins", self.app_dir / "plugins")
+        shutil.copy(UPSTREAM / "lio_sam_gui.py", self.app_dir)
+
+    def open(self):
+        for name in ("lio_sam_gui", "lio_sam_studio"):
+            sys.modules.pop(name, None)
+        paths = [str(self.app_dir), str(self.app_dir / "app")]
+        with mock.patch.dict(os.environ, {"LIO_SAM_CONFIG_DIR": str(self.dir), "HOME": str(self.dir)}), \
+                mock.patch.object(sys, "path", paths + sys.path):
+            import lio_sam_gui
+            import lio_sam_studio
+        root = tk.Tk()
+        self.addCleanup(lambda: self.alive(root) and root.destroy())
+        hub = lio_sam_studio.StudioHub(root)
+        hub.open_tool("survey", lio_sam_gui.LIOSAMApp)
+        app = hub.windows["survey"][1]
+        app.bag_path_var.set("/some/bag")
+        app.run_slam_pipeline = mock.Mock()
+        self.box = mock.patch.object(lio_sam_gui, "messagebox").start()
+        self.tab_box = mock.patch.object(tab_module, "messagebox").start()
+        self.addCleanup(mock.patch.stopall)
+        return root, hub, app, Path(lio_sam_gui.RUN_SETTINGS)
+
+    @staticmethod
+    def alive(root):
+        try:
+            return bool(root.winfo_exists())
+        except tk.TclError:
+            return False
+
+    def test_run_uses_the_values_as_shown(self):
+        root, _, app, run = self.open()
+        app.advanced.vars["lidarMaxRange"].set("nothing")
+        app.start_slam()
+        self.box.showerror.assert_called_once()
+        self.assertFalse(run.exists())
+        app.advanced.vars["lidarMaxRange"].set("80")
+        app.start_slam()
+        self.assertEqual((load(run)["lidarMaxRange"], load(self.path)["lidarMaxRange"]), (80.0, 1000.0))
+        self.assertIn("params.yaml and unsaved changes", app.console.get("1.0", tk.END))
+
+    def test_closing_asks_about_unsaved_changes(self):
+        root, hub, app, _ = self.open()
+        app.advanced.vars["z_tollerance"].set("3")
+        self.tab_box.askyesnocancel.return_value = None
+        hub.close_tool("survey")
+        hub.quit()
+        self.assertTrue(self.alive(root) and "survey" in hub.windows)
+        self.tab_box.askyesnocancel.return_value = True
+        hub.close_tool("survey")
+        self.assertEqual((hub.windows, load(self.path)["z_tollerance"]), ({}, 3.0))
+
+    def test_imported_recording_chooses_its_settings(self):
+        _, _, app, _ = self.open()
+        (self.dir / "lio_sam_settings.txt").write_text("params_ouster64.yaml")
+        app._use_converted(str(self.dir))
+        self.assertEqual(app.advanced.vars["N_SCAN"].get(), "64")
+
+    def test_works_without_the_plugin(self):
+        shutil.rmtree(self.app_dir / "plugins")
+        _, hub, app, run = self.open()
+        self.assertIsNone(app.advanced)
+        app.start_slam()
+        self.assertEqual(run.read_text(), self.path.read_text())
+        app.lio_process = app.bag_process = None
+        hub.quit()
 
 
 if __name__ == "__main__":

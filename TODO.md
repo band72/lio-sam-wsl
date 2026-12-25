@@ -33,8 +33,9 @@ LIO-SAM-V2 on ROS 2 in WSL, **SLAM only** (decided 2026-12): recording to map, n
 - [x] `.wsl` package with SHA-256
 - [x] `lio-sam-slam`: a map without the app
 - [x] Smoke test: maps a simulated recording and checks the path
-- [ ] Accept IMUs without orientation (such as the Ouster's own), as lio-sam-offline does
-- [ ] Import ROS 1 bags from other sensors than Ouster + MicroStrain
+- [x] Accept IMUs without orientation (such as the Ouster's own), as lio-sam-offline does
+- [x] Import ROS 1 bags from any lidar with `ring` and a time for each point
+- [ ] Import raw Velodyne packets
 
 ## Phase 3: Launcher (`launcher/`)
 - [x] Start-menu shortcut without a console window, app icon
@@ -53,15 +54,19 @@ LIO-SAM-V2 on ROS 2 in WSL, **SLAM only** (decided 2026-12): recording to map, n
 - Landmarks from `targetDetector`: lio-sam-offline found that it distorts the map
 
 ## Phase 6: CI, testing and release
-- [ ] GitHub Actions (`ci.yml` is written, not yet run): image and smoke test on `ubuntu-24.04`, Windows scripts on `windows-2025`
+- [x] GitHub Actions (`ci.yml`): image and smoke test on `ubuntu-24.04`, Windows scripts on `windows-2025`
 - [ ] Test matrix on clean VMs: Windows 11 25H2, Windows 11 26H2, Windows 10 22H2 (ESU)
 - [x] On one Windows 11 PC (26200, WSL 2.6.3): install, update, app with RViz, export, and the simulated recording (path error 1 cm)
-- [ ] **Compare with ground truth on a real recording**, such as the campus VLP-16 bag. So far only a clip of an Ouster recording
-      without a usable reference: it runs and keeps its scans, but its accuracy is unknown
+- [x] Compare with GPS on a real recording: KITTI `2011_09_30_drive_0028` ([result](docs/README.md#accuracy))
+- [ ] Find out why the long Ouster recording with its own IMU drifts; it has no GPS, so a similar one with control is needed
+- [x] Compare with lio-sam-offline on the campus VLP-16 bag: both 0.30 m from GPS (median). Its LIO-SAM-V2 runs without our
+      patches were 4-10 m off
 - [ ] Performance check: conversion and SLAM time on the 27 GB sample bag, from `/mnt/*` versus inside the distro
 - [ ] Release artifacts: `.wsl` package, signed installer, SHA-256 checksums, release notes
 - [ ] `THIRD_PARTY_NOTICES.md` (Ubuntu, ROS 2 Apache-2.0, GTSAM BSD, PCL BSD, OpenCV Apache-2.0, Qt LGPL, Python packages)
 - [x] User guide in `docs/`
+
+Larger ideas: [future expansion](docs/future.md).
 
 ## Ongoing
 - [ ] Re-test when a new Windows 11 annual release ships (each H2) and when WSL updates

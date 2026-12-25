@@ -1,14 +1,14 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: lio-sam-wsl <noreply@github.com>
-Date: Fri, 25 Dec 2026 08:33:23 -0500
-Subject: [PATCH 3/3] Studio: Advanced tab from plugins/params
+Date: Fri, 25 Dec 2026 08:47:41 -0500
+Subject: [PATCH] Studio: Advanced tab from plugins/params
 
-The window gets tabs. When plugins/params is beside lio_sam_gui.py its form is the second one; without it the
-app has only the Map tab. Asks before unsaved settings are lost. Edit no longer adds an empty line at each save.
+The window gets tabs. When plugins/params is beside lio_sam_gui.py its form is the second one. Runs use the
+settings as shown, saved or not, and every map keeps a copy. Asks before unsaved changes are lost.
 ---
- app/lio_sam_studio.py |  4 ++++
- lio_sam_gui.py        | 38 ++++++++++++++++++++++++++++++++------
- 2 files changed, 36 insertions(+), 6 deletions(-)
+ app/lio_sam_studio.py |  4 +++
+ lio_sam_gui.py        | 64 +++++++++++++++++++++++++++++++++++++------
+ 2 files changed, 59 insertions(+), 9 deletions(-)
 
 diff --git a/app/lio_sam_studio.py b/app/lio_sam_studio.py
 index 5fc439e..4f5b365 100755
@@ -33,14 +33,17 @@ index 5fc439e..4f5b365 100755
          if busy and not messagebox.askyesno(
                  "Quit LIO-SAM Studio",
 diff --git a/lio_sam_gui.py b/lio_sam_gui.py
-index 3d2a337..a2fc928 100755
+index ea843de..146c378 100755
 --- a/lio_sam_gui.py
 +++ b/lio_sam_gui.py
-@@ -16,11 +16,17 @@ BAGS_DIR = os.environ.get("LIO_SAM_BAGS_DIR") or os.path.expanduser("~")
+@@ -16,11 +16,20 @@ BAGS_DIR = os.environ.get("LIO_SAM_BAGS_DIR") or os.path.expanduser("~")
  CONFIG_DIR = os.environ.get("LIO_SAM_CONFIG_DIR") or os.path.join(WORKSPACE_DIR, "config")
  MAPS_DIR = os.environ.get("LIO_SAM_MAPS_DIR") or os.path.join(WORKSPACE_DIR, "map")
  
-+# The Advanced tab is a plugin: without its folder the app works as before
++# The settings of the current run
++RUN_SETTINGS = os.path.join(os.path.expanduser("~"), ".cache", "lio-sam", f"settings-{os.getpid()}.yaml")
++
++# The Advanced tab is a plugin: without its folder the app has only the Map tab
 +if os.path.isdir(os.path.join(WORKSPACE_DIR, "plugins", "params")):
 +    from plugins.params.tab import AdvancedTab
 +else:
@@ -55,7 +58,7 @@ index 3d2a337..a2fc928 100755
          
          # Workspace Path
          self.workspace_dir = WORKSPACE_DIR
-@@ -32,7 +38,12 @@ class LIOSAMApp:
+@@ -32,7 +41,12 @@ class LIOSAMApp:
          self.setup_ui()
          
      def setup_ui(self):
@@ -69,7 +72,7 @@ index 3d2a337..a2fc928 100755
          frame_top.pack(fill=tk.X)
          
          # Bag File Selection
-@@ -68,7 +79,7 @@ class LIOSAMApp:
+@@ -68,7 +82,7 @@ class LIOSAMApp:
          tk.Label(frame_top, text="1.0 is real time. Too fast loses scans and ruins the map.").grid(row=3, column=1, padx=80, sticky="w")
  
          # Buttons
@@ -78,7 +81,7 @@ index 3d2a337..a2fc928 100755
          frame_btns.pack(fill=tk.X)
          
          self.btn_run = tk.Button(frame_btns, text="▶ Start SLAM", bg="#4CAF50", fg="white", command=self.start_slam)
-@@ -81,9 +92,20 @@ class LIOSAMApp:
+@@ -81,9 +95,27 @@ class LIOSAMApp:
          self.btn_stop.pack(side=tk.LEFT, padx=5)
          
          # Console Output
@@ -98,10 +101,17 @@ index 3d2a337..a2fc928 100755
 +
 +    def may_close(self):
 +        return not self.advanced or self.advanced.may_leave()
++
++    def run_settings(self):
++        """The text of the settings file for a run: as the Advanced tab shows it, saved or not."""
++        if self.advanced:
++            return self.advanced.current_text()
++        with open(os.path.join(CONFIG_DIR, self.config_var.get()), encoding="utf-8") as f:
++            return f.read()
          
      def edit_config(self):
          config_file = os.path.join(CONFIG_DIR, self.config_var.get())
-@@ -110,7 +132,9 @@ class LIOSAMApp:
+@@ -110,7 +142,9 @@ class LIOSAMApp:
          def save_file():
              try:
                  with open(config_file, "w") as f:
@@ -112,12 +122,54 @@ index 3d2a337..a2fc928 100755
                  messagebox.showinfo("Success", "Configuration saved!")
                  top.destroy()
              except Exception as e:
-@@ -208,6 +232,8 @@ class LIOSAMApp:
+@@ -184,7 +218,8 @@ class LIOSAMApp:
+             settings = ""
+         if settings in self.config_dropdown['values']:
+             self.config_var.set(settings)
+-            self.log(f"=> Selected {settings}. Click 'Start SLAM' to run.")
++            if self.config_var.get() == settings:  # the user may keep the one before, to not lose changes to it
++                self.log(f"=> Selected {settings}. Click 'Start SLAM' to run.")
+         else:
+             self.log("=> Choose or edit a configuration that fits the lidar, then click 'Start SLAM'.")
+             
+@@ -216,20 +251,30 @@ class LIOSAMApp:
          except ValueError:
              messagebox.showerror("Error", "Playback speed must be a number above 0, such as 0.4.")
              return
-+        if self.advanced and not self.advanced.may_start():
++        # Run with a copy of the settings, which also goes into the folder of the map
++        try:
++            settings = self.run_settings()
++            os.makedirs(os.path.dirname(RUN_SETTINGS), exist_ok=True)
++            with open(RUN_SETTINGS, "w", encoding="utf-8") as f:
++                f.write(settings)
++        except Exception as e:
++            messagebox.showerror("Settings", str(e))
 +            return
              
          self.btn_run.config(state=tk.DISABLED)
          self.btn_stop.config(state=tk.NORMAL)
+         self.btn_save.config(state=tk.NORMAL)
+         
++        unsaved = " and unsaved changes" if self.advanced and self.advanced.edited() else ""
+         self.log("==================================================")
+-        self.log(f"=> Starting LIO-SAM with {self.config_var.get()}")
++        self.log(f"=> Starting LIO-SAM with {self.config_var.get()}{unsaved}")
+         self.log("==================================================")
+         
+         # Start LIO-SAM thread
+         threading.Thread(target=self.run_slam_pipeline, args=(bag_file, rate), daemon=True).start()
+ 
+     def run_slam_pipeline(self, bag_file, rate):
+-        config_file = os.path.join(CONFIG_DIR, self.config_var.get())
++        config_file = RUN_SETTINGS
+         
+         # Setup ROS environment
+         setup_cmd = f"source /opt/ros/jazzy/setup.bash && source {self.workspace_dir}/install/setup.bash && "
+@@ -296,6 +341,7 @@ class LIOSAMApp:
+         try:
+             os.makedirs(self.map_dest, exist_ok=True)
+             shutil.move(saved_dir, out_dir)
++            shutil.copyfile(RUN_SETTINGS, os.path.join(out_dir, "params.yaml"))
+         except OSError as e:
+             log(f"=> ERROR: could not move the map to {out_dir}: {e}\n   It is still in {saved_dir}")
+             self.root.after(0, lambda: self.btn_save.config(state=tk.NORMAL))

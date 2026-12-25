@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: lio-sam-wsl <noreply@github.com>
+Date: Fri, 25 Dec 2026 08:44:42 -0500
+Subject: [PATCH] Do not crash when the IMU lags behind the lidar
+
+TransformFusion dropped the IMU positions older than the last mapped scan and then read the first and last
+of an empty queue. That crashed imuPreintegration, mostly on slow machines.
+---
+ src/imuPreintegration.cpp | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/src/imuPreintegration.cpp b/src/imuPreintegration.cpp
+index c9ea839..9448c93 100644
+--- a/src/imuPreintegration.cpp
++++ b/src/imuPreintegration.cpp
+@@ -109,6 +109,9 @@ public:
+             else
+                 break;
+         }
++        // On a slow machine the IMU can lag behind the lidar, so that nothing is left
++        if (imuOdomQueue.empty())
++            return;
+         Eigen::Isometry3d imuOdomAffineFront = odom2affine(imuOdomQueue.front());
+         Eigen::Isometry3d imuOdomAffineBack = odom2affine(imuOdomQueue.back());
+         Eigen::Isometry3d imuOdomAffineIncre = imuOdomAffineFront.inverse() * imuOdomAffineBack;

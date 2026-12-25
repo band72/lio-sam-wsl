@@ -37,26 +37,24 @@ class AdvancedTab(tk.Frame):
         """Reads the file again, for when it was changed elsewhere. Keeps what was changed here."""
         self._read(keep_edits=True)
 
-    def may_start(self):
-        """Offers to save before SLAM starts, which reads the file. No keeps the changes in the form."""
-        return self._offer_save("Save these changes before starting? No starts with the saved settings.")
-
     def may_leave(self):
-        """Offers to save before the changes would be lost."""
-        if not self._offer_save("Save these changes? No discards them."):
+        """Offers to save before the changes would be lost. False if the user cancels or they cannot be saved."""
+        if not self.edited():
+            return True
+        answer = messagebox.askyesnocancel("Changed settings", "Save these changes? No discards them.\n\n"
+                                           f"{self.name}: {self._names(self.edited())}", parent=self)
+        if answer is None:
             return False
+        if answer:
+            return self.save()
         self._read(keep_edits=False)
         return True
 
-    def _offer_save(self, question):
-        """False if the user cancels, or if the changes cannot be saved."""
-        if not self.edited():
-            return True
-        answer = messagebox.askyesnocancel("Changed settings", f"{question}\n\n{self.name}: " + self._names(self.edited()),
-                                           parent=self)
-        if answer is None:
-            return False
-        return self.save() if answer else True
+    def current_text(self):
+        """A settings file with the values as shown, saved or not. Raises ValueError or ParamsError if they cannot work."""
+        if self.file is None:
+            raise ParamsError(self.problem)
+        return ParamsFile(self.file.path).changed(self._to_write())
 
     def edited(self):
         return [name for name in self.vars if self._shown(name) != self.saved.get(name)]
@@ -72,10 +70,8 @@ class AdvancedTab(tk.Frame):
         if self.file is None:
             return False
         try:
-            values = self.values()
-            wanted = set(self.edited()) | set(self.file.refused())
             source = ParamsFile(self.file.path)  # it may have been changed elsewhere since
-            source.save({n: values[n] for n in values if n in wanted}, name and os.path.join(self.config_dir, name))
+            source.save(self._to_write(), name and os.path.join(self.config_dir, name))
         except (ValueError, ParamsError) as e:
             messagebox.showerror("Not saved", str(e), parent=self)
             return False
@@ -201,6 +197,10 @@ class AdvancedTab(tk.Frame):
         for child in widget.winfo_children():
             self._scroll_with_wheel(child)
 
+    def _to_write(self):
+        values, wanted = self.values(), {*self.edited(), *self.file.refused()}
+        return {n: v for n, v in values.items() if n in wanted}
+
     def _shown(self, name):
         var = self.vars[name]
         return [v.get().strip() for v in var] if isinstance(var, list) else var.get().strip()
@@ -259,11 +259,11 @@ class AdvancedTab(tk.Frame):
         if problem:
             self.status.configure(text=problem, fg=PROBLEM)
         elif edited:
-            self.status.configure(text=f"Not saved yet: {self._names(edited)}", fg=CHANGED)
+            self.status.configure(text=f"Not saved, but Start SLAM uses them: {self._names(edited)}", fg=CHANGED)
         elif fixes:
-            self.status.configure(text=f"ROS 2 will refuse how {self._names(fixes)} is written. Save corrects it.", fg=PROBLEM)
+            self.status.configure(text=f"ROS 2 refuses how {self._names(fixes)} is written. Save corrects it.", fg=PROBLEM)
         else:
-            self.status.configure(text="Saved. Used the next time you press Start SLAM.", fg=MUTED)
+            self.status.configure(text="Saved. LIO-SAM reads the settings when it starts.", fg=MUTED)
         can_save = tk.NORMAL if self.file and not problem else tk.DISABLED
         self.btn_save.configure(state=can_save if edited or fixes else tk.DISABLED)
         self.btn_save_as.configure(state=can_save)
