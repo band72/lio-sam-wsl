@@ -188,7 +188,7 @@ in_root "$run" dpkg-query -W -f '${Package} ${Version}\n' > "$app/packages.txt"
 step "Check"
 in_root "$run" su lio -c 'set -e; source /usr/lib/lio-sam/env.sh; cd /opt/lio-sam/scripts
   python3 -c "import rosbags.highlevel, laspy, lazrs, scipy, pyproj, tkinter, rosbag2_py, numpy; assert numpy.__version__ < \"2\", numpy.__file__"
-  (cd .. && python3 -c "import plugins.params.tab")
+  (cd .. && python3 -c "import plugins.params.tab, plugins.recordings.picker")
   ros2 pkg executables lio_sam; ros2 pkg prefix rviz2; rm -r ~/LIO-SAM'
 
 step "Pack"

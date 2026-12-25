@@ -18,7 +18,9 @@ Run it again with a newer `.wsl` to update. Uninstall in **Settings > Apps > LIO
 ## Make a map
 
 1. Open **LIO-SAM Studio** from the Start menu, then **Survey Processing**.
-2. **Browse** to the recording's folder. Windows drives are under `/mnt`: `D:\bags` is `/mnt/d/bags`.
+2. **Open recording…** lists the recordings in your Downloads folder and in the folders below it. For another place, use the buttons
+   at the top or paste a path such as `D:\bags`. Recordings in red cannot be used; select one to see why. A ROS 1 recording is
+   converted first, once; **Stop** cancels that.
 3. Choose a **Configuration** that fits the lidar; `params_ouster64_own_imu.yaml` is for an Ouster with 64 channels and its
    built-in IMU, `params_ouster64.yaml` for one with a MicroStrain IMU, `params_kitti.yaml` for KITTI's raw recordings only, the others for a Velodyne with 16 channels. **Edit** shows the whole
    file as text; the **Advanced** tab is a form for it.
@@ -61,7 +63,7 @@ It prints where the map is and fails with a message if something is wrong. `lio-
 
 ## What recordings work
 
-- **ROS 1** `.bag` files: convert them once with **Import ROS 1 .bag** in the app. It needs about as much free space as the
+- **ROS 1** `.bag` files: the app offers to convert them once when you open them. It needs about as much free space as the
   recording, and picks the settings if it knows the lidar and IMU.
 - **ROS 2** recordings (`.mcap` or `.db3`, with their folder).
 

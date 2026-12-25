@@ -48,7 +48,7 @@ Full version matrix: see [TODO.md](TODO.md#target-platforms-and-versions-reviewe
 |---|---|
 | `upstream/` | Git submodule → `LIO-SAM-V2` (`ros2` branch). The application source; **not modified here**. |
 | `patches/` | The changes LIO-SAM-V2 needs here, applied to a copy of `upstream/` at build time |
-| `plugins/` | Additions to the app: [params](plugins/params/README.md), the Advanced tab for tuning SLAM |
+| `plugins/` | Additions to the app: [params](plugins/params/README.md), the Advanced tab for tuning SLAM; [recordings](plugins/recordings/README.md), the window that finds and opens recordings |
 | `image/` | Builds the WSL distro (`.wsl` package) from Ubuntu 24.04 + ROS 2 Jazzy + `upstream/` |
 | `launcher/` | Windows-side launcher (shortcut target, checks, the `lio-sam-slam` command) |
 | `installer/` | `install.ps1`: install, update and uninstall |
