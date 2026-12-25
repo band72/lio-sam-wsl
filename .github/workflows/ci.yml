@@ -1,0 +1,51 @@
+name: CI
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Launcher and installer logic (Windows PowerShell 5.1)
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\test-windows.ps1
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Check the shell scripts
+        run: shellcheck -x -e SC1090,SC1091 image/build.sh tests/smoke.sh image/rootfs/usr/local/bin/*
+      - name: Build the image
+        run: sudo image/build.sh --work /mnt/lio-sam-image --out "$PWD/dist" --version "${GITHUB_REF_NAME//\//-}"
+      - name: Map a simulated recording in the finished image
+        run: |
+          sudo mkdir /mnt/smoke
+          sudo tar -xzf dist/*.wsl -C /mnt/smoke
+          sudo cp -r tests /mnt/smoke/opt/tests
+          sudo mount -t proc proc /mnt/smoke/proc
+          sudo mount --rbind /dev /mnt/smoke/dev
+          sudo cp /etc/hosts /mnt/smoke/etc/hosts
+          sudo chroot /mnt/smoke su - lio -c 'bash /opt/tests/smoke.sh'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lio-sam-studio
+          path: |
+            dist/*
+            installer/install.ps1
+            launcher/
+          if-no-files-found: error

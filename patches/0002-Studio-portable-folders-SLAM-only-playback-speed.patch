@@ -1,0 +1,281 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: lio-sam-wsl <noreply@github.com>
+Date: Thu, 24 Dec 2026 18:54:26 -0500
+Subject: [PATCH 2/2] Studio: portable folders, SLAM only, playback speed
+
+The folders come from the script's location or from LIO_SAM_BAGS_DIR, LIO_SAM_CONFIG_DIR and
+LIO_SAM_MAPS_DIR. Live recording is left out. Playback speed can be set and defaults to 0.4x.
+run.launch.py gets rviz:=false for runs without a display.
+---
+ app/lio_sam_studio.py | 19 +++--------
+ launch/run.launch.py  |  9 ++++-
+ lio_sam_gui.py        | 77 +++++++++++++++++++++++++++++--------------
+ 3 files changed, 66 insertions(+), 39 deletions(-)
+
+diff --git a/app/lio_sam_studio.py b/app/lio_sam_studio.py
+index b3dcdae..5fc439e 100755
+--- a/app/lio_sam_studio.py
++++ b/app/lio_sam_studio.py
+@@ -1,5 +1,5 @@
+ #!/usr/bin/env python3
+-"""LIO-SAM Studio: a single desktop entry point for the survey and recording GUIs."""
++"""LIO-SAM Studio: a single desktop entry point for survey processing (recording to map)."""
+ import os
+ import sys
+ import tkinter as tk
+@@ -10,7 +10,6 @@ WORKSPACE_DIR = os.path.dirname(APP_DIR)
+ sys.path.insert(0, WORKSPACE_DIR)
+ 
+ from lio_sam_gui import LIOSAMApp  # noqa: E402
+-from lio_sam_record_gui import RecorderGUI  # noqa: E402
+ 
+ BG = "#1e2329"
+ CARD = "#2a3038"
+@@ -24,8 +23,8 @@ class StudioHub:
+     def __init__(self, root):
+         self.root = root
+         root.title("LIO-SAM Studio")
+-        root.geometry("560x420")
+-        root.minsize(480, 380)
++        root.geometry("560x320")
++        root.minsize(480, 280)
+         root.configure(bg=BG)
+ 
+         icon_png = os.path.join(APP_DIR, "icons", "lio-sam-studio.png")
+@@ -43,9 +42,6 @@ class StudioHub:
+         tk.Label(root, text="LiDAR-inertial survey mapping", bg=BG, fg=MUTED,
+                  font=("Sans", 11)).pack(pady=(0, 22))
+ 
+-        self._card("🔴  Live Recording",
+-                   "Record LiDAR + IMU topics to a ROS 2 bag",
+-                   lambda: self.open_tool("record", RecorderGUI))
+         self._card("🗺  Survey Processing",
+                    "Run SLAM on a bag, save the map, export PLY / LAS",
+                    lambda: self.open_tool("survey", LIOSAMApp))
+@@ -89,15 +85,10 @@ class StudioHub:
+         top.protocol("WM_DELETE_WINDOW", lambda: self.close_tool(name))
+ 
+     def _busy(self, app):
+-        if isinstance(app, RecorderGUI):
+-            return app.is_recording
+         return bool(app.lio_process or app.bag_process)
+ 
+     def _shutdown(self, app):
+-        if isinstance(app, RecorderGUI):
+-            app.stop_recording()
+-        else:
+-            app.stop_all()
++        app.stop_all()
+ 
+     def close_tool(self, name):
+         top, app = self.windows[name]
+@@ -114,7 +105,7 @@ class StudioHub:
+         busy = [n for n, (_, a) in self.windows.items() if self._busy(a)]
+         if busy and not messagebox.askyesno(
+                 "Quit LIO-SAM Studio",
+-                "Recording or SLAM is still running.\nStop everything and quit?"):
++                "SLAM is still running.\nStop everything and quit?"):
+             return
+         for _, app in self.windows.values():
+             try:
+diff --git a/launch/run.launch.py b/launch/run.launch.py
+index 636880c..b9d361b 100644
+--- a/launch/run.launch.py
++++ b/launch/run.launch.py
+@@ -25,11 +25,17 @@ def generate_launch_description():
+         default_value='false',
+         description='Enable automated target detection for survey landmarks.')
+ 
++    rviz_declare = DeclareLaunchArgument(
++        'rviz',
++        default_value='true',
++        description='Show the map in RViz while it is built.')
++
+     print("urdf_file_name : {}".format(xacro_path))
+ 
+     return LaunchDescription([
+         params_declare,
+         landmarks_declare,
++        rviz_declare,
+         Node(
+             package='tf2_ros',
+             executable='static_transform_publisher',
+@@ -89,6 +95,7 @@ def generate_launch_description():
+             name='rviz2',
+             arguments=['-d', rviz_config_file],
+             parameters=[{'use_sim_time': True}],
+-            output='screen'
++            output='screen',
++            condition=IfCondition(LaunchConfiguration('rviz'))
+         )
+     ])
+diff --git a/lio_sam_gui.py b/lio_sam_gui.py
+index 1615c90..3d2a337 100755
+--- a/lio_sam_gui.py
++++ b/lio_sam_gui.py
+@@ -4,12 +4,17 @@ from tkinter import filedialog, messagebox, ttk
+ import subprocess
+ import threading
+ import os
++import shlex
++import shutil
+ import signal
+ import sys
+ import time
+ 
+-# Default folder for bag files (FTP drop on the SSD)
+-BAGS_DIR = "/home/artwalk/Media/Disks/SSD1/FTP"
++WORKSPACE_DIR = os.path.dirname(os.path.abspath(__file__))
++# Folders, each with an environment variable to change it
++BAGS_DIR = os.environ.get("LIO_SAM_BAGS_DIR") or os.path.expanduser("~")
++CONFIG_DIR = os.environ.get("LIO_SAM_CONFIG_DIR") or os.path.join(WORKSPACE_DIR, "config")
++MAPS_DIR = os.environ.get("LIO_SAM_MAPS_DIR") or os.path.join(WORKSPACE_DIR, "map")
+ 
+ class LIOSAMApp:
+     def __init__(self, root):
+@@ -18,8 +23,8 @@ class LIOSAMApp:
+         self.root.geometry("800x600")
+         
+         # Workspace Path
+-        self.workspace_dir = "/home/artwalk/.gemini/antigravity-ide/scratch/LIO-SAM"
+-        self.map_dest = os.path.join(self.workspace_dir, "map/")
++        self.workspace_dir = WORKSPACE_DIR
++        self.map_dest = MAPS_DIR
+         
+         self.lio_process = None
+         self.bag_process = None
+@@ -42,7 +47,7 @@ class LIOSAMApp:
+         tk.Label(frame_top, text="Configuration:").grid(row=1, column=0, sticky="w", pady=5)
+         self.config_var = tk.StringVar(value="params.yaml")
+         config_dropdown = ttk.Combobox(frame_top, textvariable=self.config_var, state="readonly", width=47)
+-        config_dir = os.path.join(self.workspace_dir, "config")
++        config_dir = CONFIG_DIR
+         configs = sorted(f for f in os.listdir(config_dir) if f.startswith("params") and f.endswith(".yaml")) \
+             if os.path.isdir(config_dir) else []
+         config_dropdown['values'] = tuple(configs) or ("params.yaml",)
+@@ -57,6 +62,11 @@ class LIOSAMApp:
+         self.convert_las_var = tk.BooleanVar(value=False)
+         tk.Checkbutton(frame_top, text="Convert to LAS", variable=self.convert_las_var).grid(row=2, column=1, padx=120, sticky="w", pady=5)
+         
++        tk.Label(frame_top, text="Playback speed:").grid(row=3, column=0, sticky="w", pady=5)
++        self.rate_var = tk.StringVar(value="0.4")
++        tk.Spinbox(frame_top, textvariable=self.rate_var, from_=0.1, to=2.0, increment=0.1, width=6).grid(row=3, column=1, padx=5, sticky="w")
++        tk.Label(frame_top, text="1.0 is real time. Too fast loses scans and ruins the map.").grid(row=3, column=1, padx=80, sticky="w")
++
+         # Buttons
+         frame_btns = tk.Frame(self.root, padx=10, pady=5)
+         frame_btns.pack(fill=tk.X)
+@@ -76,7 +86,7 @@ class LIOSAMApp:
+         self.console.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
+         
+     def edit_config(self):
+-        config_file = os.path.join(self.workspace_dir, "config", self.config_var.get())
++        config_file = os.path.join(CONFIG_DIR, self.config_var.get())
+         if not os.path.exists(config_file):
+             messagebox.showerror("Error", f"Config file not found:\n{config_file}")
+             return
+@@ -191,6 +201,13 @@ class LIOSAMApp:
+         if not bag_file:
+             messagebox.showerror("Error", "Please select a ROS 2 bag file first.")
+             return
++        try:
++            rate = float(self.rate_var.get())
++            if not 0 < rate <= 10:
++                raise ValueError
++        except ValueError:
++            messagebox.showerror("Error", "Playback speed must be a number above 0, such as 0.4.")
++            return
+             
+         self.btn_run.config(state=tk.DISABLED)
+         self.btn_stop.config(state=tk.NORMAL)
+@@ -201,16 +218,16 @@ class LIOSAMApp:
+         self.log("==================================================")
+         
+         # Start LIO-SAM thread
+-        threading.Thread(target=self.run_slam_pipeline, args=(bag_file,), daemon=True).start()
++        threading.Thread(target=self.run_slam_pipeline, args=(bag_file, rate), daemon=True).start()
+ 
+-    def run_slam_pipeline(self, bag_file):
+-        config_file = os.path.join(self.workspace_dir, "config", self.config_var.get())
++    def run_slam_pipeline(self, bag_file, rate):
++        config_file = os.path.join(CONFIG_DIR, self.config_var.get())
+         
+         # Setup ROS environment
+         setup_cmd = f"source /opt/ros/jazzy/setup.bash && source {self.workspace_dir}/install/setup.bash && "
+         
+         # 1. Launch LIO-SAM
+-        launch_cmd = setup_cmd + f"ros2 launch lio_sam run.launch.py params_file:={config_file}"
++        launch_cmd = setup_cmd + f"ros2 launch lio_sam run.launch.py params_file:={shlex.quote(config_file)}"
+         self.lio_process = subprocess.Popen(launch_cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, executable='/bin/bash', preexec_fn=os.setsid)
+         
+         # Stream LIO-SAM output
+@@ -221,11 +238,19 @@ class LIOSAMApp:
+         time.sleep(5)
+         
+         # 2. Play bag
+-        self.log(f"=> Playing dataset: {bag_file} with --clock")
+-        play_cmd = setup_cmd + f"ros2 bag play '{bag_file}' --clock"
++        self.log(f"=> Playing dataset: {bag_file} at {rate}x")
++        player = os.path.join(self.workspace_dir, "scripts", "play_bag.py")
++        play_cmd = setup_cmd + "exec " + shlex.join([sys.executable, player, bag_file, config_file, "--rate", str(rate)])
+         self.bag_process = subprocess.Popen(play_cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, executable='/bin/bash', preexec_fn=os.setsid)
+         
+-        self.stream_output(self.bag_process)
++        bag_process = self.bag_process
++        self.stream_output(bag_process)
++        code = bag_process.wait()
++        if self.bag_process is not bag_process:
++            return  # stopped by the user
++        if code != 0:
++            self.log("=> ERROR: the recording could not be played, see the messages above.")
++            return
+         self.log("=> Bag playback finished! Wait for RViz to stop moving, then click 'Save Map & Convert'.")
+ 
+     def save_map(self):
+@@ -239,13 +264,10 @@ class LIOSAMApp:
+         # Each save gets its own folder: LIO-SAM deletes the destination folder before saving.
+         bag_name = os.path.basename(os.path.normpath(self.bag_path_var.get())) or "map"
+         out_dir = os.path.join(self.map_dest, f"{bag_name}_{time.strftime('%Y%m%d_%H%M%S')}")
+-        # LIO-SAM prepends $HOME to the destination, so pass a path relative to $HOME.
+-        home = os.path.expanduser("~")
+-        if os.path.commonpath([home, out_dir]) != home:
+-            log(f"=> ERROR: map folder must be inside {home}: {out_dir}")
+-            self.root.after(0, lambda: self.btn_save.config(state=tk.NORMAL))
+-            return
+-        dest_arg = "/" + os.path.relpath(out_dir, home) + "/"
++        # LIO-SAM prepends $HOME to the destination, so save there first and then move the map.
++        rel_dir = f".cache/lio-sam/{time.strftime('%Y%m%d_%H%M%S')}_{os.getpid()}"
++        saved_dir = os.path.join(os.path.expanduser("~"), rel_dir)
++        dest_arg = f"/{rel_dir}/"
+         pcd = os.path.join(out_dir, "GlobalMap.pcd")
+ 
+         log(f"=> Saving map to {out_dir} (large maps take a minute)...")
+@@ -259,8 +281,15 @@ class LIOSAMApp:
+             log("=> ERROR saving map: " + (e.output or str(e)))
+             self.root.after(0, lambda: self.btn_save.config(state=tk.NORMAL))
+             return
+-        if not os.path.exists(pcd):
+-            log(f"=> ERROR: LIO-SAM reported a save but {pcd} was not written.")
++        if not os.path.exists(os.path.join(saved_dir, "GlobalMap.pcd")):
++            log("=> ERROR: LIO-SAM did not write a map. Has it mapped any scans yet?")
++            self.root.after(0, lambda: self.btn_save.config(state=tk.NORMAL))
++            return
++        try:
++            os.makedirs(self.map_dest, exist_ok=True)
++            shutil.move(saved_dir, out_dir)
++        except OSError as e:
++            log(f"=> ERROR: could not move the map to {out_dir}: {e}\n   It is still in {saved_dir}")
+             self.root.after(0, lambda: self.btn_save.config(state=tk.NORMAL))
+             return
+         log(f"=> Map saved: {pcd} ({os.path.getsize(pcd) / 1e6:.0f} MB)")
+@@ -268,8 +297,8 @@ class LIOSAMApp:
+         if self.convert_var.get():
+             log("=> Converting to GlobalMap.ply...")
+             try:
+-                subprocess.check_output(["pcl_pcd2ply", pcd, os.path.join(out_dir, "GlobalMap.ply")],
+-                                        text=True, stderr=subprocess.STDOUT)
++                subprocess.check_output([sys.executable, os.path.join(self.workspace_dir, "scripts", "pcd_to_ply.py"),
++                                         pcd, os.path.join(out_dir, "GlobalMap.ply")], text=True, stderr=subprocess.STDOUT)
+                 log("=> Wrote GlobalMap.ply")
+             except (subprocess.CalledProcessError, FileNotFoundError) as e:
+                 log("=> ERROR converting to PLY: " + getattr(e, "output", str(e)))
