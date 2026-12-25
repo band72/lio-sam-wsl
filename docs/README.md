@@ -1,5 +1,7 @@
 # LIO-SAM Studio user guide
 
+See also: [findings](findings.md) · [future expansion](future.md) · [project page](../README.md)
+
 ## Install
 
 You need Windows 11 (or Windows 10 22H2) with WSL 2.4.8 or later, and 10 GB free. Check with `wsl --version`. Without WSL, run
@@ -17,8 +19,8 @@ Run it again with a newer `.wsl` to update. Uninstall in **Settings > Apps > LIO
 
 1. Open **LIO-SAM Studio** from the Start menu, then **Survey Processing**.
 2. **Browse** to the recording's folder. Windows drives are under `/mnt`: `D:\bags` is `/mnt/d/bags`.
-3. Choose a **Configuration** that fits the lidar; `params_ouster64.yaml` is for an Ouster with 64 channels, the others are for
-   a Velodyne with 16. **Edit** changes topics, channels (`N_SCAN`) and the rest.
+3. Choose a **Configuration** that fits the lidar; `params_ouster64_own_imu.yaml` is for an Ouster with 64 channels and its
+   built-in IMU, `params_ouster64.yaml` for one with a MicroStrain IMU, the others for a Velodyne with 16 channels. **Edit** changes topics, channels (`N_SCAN`) and the rest.
 4. **Start SLAM**. RViz shows the map growing.
 5. When playback has finished and RViz has stopped moving, **Save Map & Convert**.
 
@@ -26,6 +28,24 @@ Maps are in `Documents\LIO-SAM\maps`, settings in `Documents\LIO-SAM\config`.
 
 **Playback speed** is 0.4 by default, so a 10-minute recording takes 25 minutes. Faster playback can lose scans, which ruins the
 map; try it only on short recordings.
+
+## Tune the map
+
+**Advanced**, in Survey Processing, shows the SLAM settings of the chosen configuration in tabs, each with its default and what it does.
+
+- **Start SLAM** uses the values as shown, saved or not. Each map's folder has a `params.yaml` with the settings it was made with,
+  so runs can be compared.
+- **Save** changes the configuration, **Save as** makes a new one, **Defaults** fills in the original values.
+- LIO-SAM reads the settings when it starts: press **Stop**, then **Start SLAM** to try new ones.
+
+| To | Try |
+|---|---|
+| Suit the place | Features: surface spacing 0.4 and edge spacing 0.2 outdoors; 0.2 and 0.1 indoors |
+| Keep up with the recording | Mapping: new keyframe after 1.0 m; Lidar: every 2nd ring with 64 or more; larger spacings; or a lower playback speed |
+| Join a path that returns to its start | Loop closure: search within a distance larger than the drift |
+
+Change one thing at a time. GPS settings are not shown, because the app does not play GPS. They and the few others left out are
+still in the file: **Edit**.
 
 ## Without the app
 
@@ -37,16 +57,31 @@ It prints where the map is and fails with a message if something is wrong. `lio-
 
 ## What recordings work
 
-- **ROS 2** recordings (`.mcap` or `.db3`, with their folder) with a lidar topic that has `ring` and `time` (Velodyne) or `t`
-  (Ouster) for each point, and an IMU topic **with orientation** (a 9-axis IMU). The IMU inside an Ouster has none.
-- **ROS 1** `.bag` files only from an Ouster with a MicroStrain IMU, through **Import ROS 1 .bag**.
+- **ROS 1** `.bag` files: convert them once with **Import ROS 1 .bag** in the app. It needs about as much free space as the
+  recording, and picks the settings if it knows the lidar and IMU.
+- **ROS 2** recordings (`.mcap` or `.db3`, with their folder).
 
-For other recordings, or a 6-axis IMU, use [lio-sam-win](https://github.com/band72/lio-sam-win), which needs no WSL.
+The lidar data must have `ring` and `time` (Velodyne) or `t` (Ouster) for each point; raw driver packets do not work.
+Without those times it runs, but drifts unless the points were already corrected for motion, as in KITTI. If a recording
+has several lidars or IMUs, choose them in a terminal with `wsl -d LIO-SAM-Studio lio-sam-import`; `--help` shows how.
+
+**IMU without orientation** (6-axis, such as the one inside an Ouster): set `imuHasOrientation: false` in the settings.
+`params_ouster64_own_imu.yaml` is ready for an Ouster with 64 channels and its own IMU. For any other IMU, `extrinsicRot` and
+`extrinsicTrans` must say how it is mounted on the lidar. Keep still for the first few seconds of a recording.
+
+For recordings that do not work here, try [lio-sam-win](https://github.com/band72/lio-sam-win), which needs no WSL.
 
 ## Accuracy
 
 LIO-SAM-V2 does not give exactly the same map twice, because its programs run at the same time and exchange messages.
-Compare the map with control before using it for survey work.
+Compare the map with control before using it for survey work. More detail: [findings](findings.md#accuracy).
+
+| Recording | Result |
+|---|---|
+| Simulated room, 30 s | path within about 6 cm, typically 1 cm |
+| LIO-SAM's `campus_small_dataset`, a 545 m path with a VLP-16 | typically 0.30 m from GPS, at most 1.7 m, in both of two runs, which differ by at most 0.3 m; as good as lio-sam-offline |
+| KITTI `2011_09_30_drive_0028`, a 4.2 km drive | typically 2.6 m from GPS, at most 8 m, after fitting the map onto the GPS track; one run. Leaves out 85-125 s, where the GPS is wrong: its height falls almost 80 m in 10 s |
+| A 6-minute recording with an Ouster OS1-64 and its own IMU | **not usable**: heights wander by tens of metres, and the map differs from lio-sam-offline's by 60 m |
 
 ## Problems
 
