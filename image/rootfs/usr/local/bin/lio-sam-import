@@ -1,4 +1,4 @@
 #!/bin/bash
-# Converts an Ouster + MicroStrain ROS 1 bag for LIO-SAM; see lio-sam-import --help
+# Converts a ROS 1 bag for LIO-SAM; see lio-sam-import --help
 source /usr/lib/lio-sam/env.sh
-exec python3 "$LIO_SAM_ROOT/scripts/convert_ros1_bag.py" "$@"
+exec python3 "$LIO_SAM_ROOT/scripts/import_ros1_bag.py" "$@"

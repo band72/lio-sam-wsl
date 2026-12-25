@@ -1,0 +1,307 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: lio-sam-wsl <noreply@github.com>
+Date: Thu, 24 Dec 2026 21:56:08 -0500
+Subject: [PATCH] Accept IMUs without orientation
+
+imuHasOrientation: false works out roll and pitch from gravity and the gyroscope, as lio-sam-offline does.
+Adds settings for an Ouster 64 with its own IMU, and lets the Studio import any ROS 1 recording.
+---
+ config/params.yaml                   |   1 +
+ config/params_med_accuracy_fast.yaml |   1 +
+ config/params_med_accuracy_slow.yaml |   1 +
+ config/params_ouster64.yaml          |   1 +
+ config/params_ouster64_own_imu.yaml  | 101 +++++++++++++++++++++++++++
+ config/params_survey_grade.yaml      |   1 +
+ include/lio_sam/utility.hpp          |  39 ++++++++++-
+ lio_sam_gui.py                       |  18 +++--
+ 8 files changed, 157 insertions(+), 6 deletions(-)
+ create mode 100644 config/params_ouster64_own_imu.yaml
+
+diff --git a/config/params.yaml b/config/params.yaml
+index 8c56ac9..71d05ef 100644
+--- a/config/params.yaml
++++ b/config/params.yaml
+@@ -43,6 +43,7 @@
+ 
+     imuGravity: 9.80511
+     imuRPYWeight: 0.00
++    imuHasOrientation: true                      # false for a 6-axis IMU, such as the one inside an Ouster
+ 
+     extrinsicTrans:  [ 0.0,  0.0,  0.0 ]
+     extrinsicRot:    [ 1.0,  0.0,  0.0,
+diff --git a/config/params_med_accuracy_fast.yaml b/config/params_med_accuracy_fast.yaml
+index 942e08d..73acd77 100644
+--- a/config/params_med_accuracy_fast.yaml
++++ b/config/params_med_accuracy_fast.yaml
+@@ -54,6 +54,7 @@
+ 
+     imuGravity: 9.80511
+     imuRPYWeight: 0.00
++    imuHasOrientation: true                      # false for a 6-axis IMU, such as the one inside an Ouster
+ 
+     extrinsicTrans:  [ 0.0,  0.0,  0.0 ]
+     extrinsicRot:    [ 1.0,  0.0,  0.0,
+diff --git a/config/params_med_accuracy_slow.yaml b/config/params_med_accuracy_slow.yaml
+index db51374..ca1b669 100644
+--- a/config/params_med_accuracy_slow.yaml
++++ b/config/params_med_accuracy_slow.yaml
+@@ -54,6 +54,7 @@
+ 
+     imuGravity: 9.80511
+     imuRPYWeight: 0.00
++    imuHasOrientation: true                      # false for a 6-axis IMU, such as the one inside an Ouster
+ 
+     extrinsicTrans:  [ 0.0,  0.0,  0.0 ]
+     extrinsicRot:    [ 1.0,  0.0,  0.0,
+diff --git a/config/params_ouster64.yaml b/config/params_ouster64.yaml
+index d11aa1f..fdee3a1 100644
+--- a/config/params_ouster64.yaml
++++ b/config/params_ouster64.yaml
+@@ -46,6 +46,7 @@
+ 
+     imuGravity: 9.80511
+     imuRPYWeight: 0.00
++    imuHasOrientation: true                      # false for a 6-axis IMU, such as the one inside an Ouster
+ 
+     extrinsicTrans:  [ 0.0,  0.0,  0.0 ]
+     extrinsicRot:    [ 1.0,  0.0,  0.0,
+diff --git a/config/params_ouster64_own_imu.yaml b/config/params_ouster64_own_imu.yaml
+new file mode 100644
+index 0000000..65ce6a1
+--- /dev/null
++++ b/config/params_ouster64_own_imu.yaml
+@@ -0,0 +1,101 @@
++# LIO-SAM params for an Ouster with 64 channels, 1024 x 10, and the IMU inside it, which has no orientation.
++# For points in the driver's default frame, os_lidar. For 512 or 2048 columns, change Horizon_SCAN.
++# Mapping settings are for outdoor surveys, from lio-sam-offline; indoors, halve the three leaf sizes.
++/**:
++  ros__parameters:
++    use_sim_time: true
++
++    # Topics
++    pointCloudTopic: "/points_raw" # Point cloud data
++    imuTopic: "/imu_correct"                        # IMU data
++    odomTopic: "odometry/imu"                    # IMU pre-preintegration odometry, same frequency as IMU
++    gpsTopic: "odometry/gpsz"                    # GPS odometry topic from navsat, see module_navsat.launch file
++
++    # Frames
++    lidarFrame: "lidar_link"
++    baselinkFrame: "base_link"
++    odometryFrame: "odom"
++    mapFrame: "map"
++
++    # GPS Settings
++    useImuHeadingInitialization: true           # if using GPS data, set to "true"
++    useGpsElevation: false                       # if GPS elevation is bad, set to "false"
++    gpsCovThreshold: 2.0                         # m^2, threshold for using GPS data
++    poseCovThreshold: 25.0                       # m^2, threshold for using GPS data
++    gpsSampleDistance: 5.0                      # meters, minimum distance robot must move before accepting another GPS point
++    landmarkVariance: 0.0001                    # m^2, the variance assigned to survey-grade absolute landmarks (smaller = higher weight)
++
++    # Export settings
++    savePCD: false                               # https://github.com/TixiaoShan/LIO-SAM/issues/3
++    savePCDDirectory: "/Downloads/LOAM/"         # in your home folder, starts and ends with "/". Warning: the code deletes "LOAM" folder then recreates it. See "mapOptimization" for implementation
++
++    # Sensor Settings
++    sensor: ouster                               # Ouster 64-beam (OS-series), see scripts/convert_ros1_bag.py
++    N_SCAN: 64                                   # Ouster 64 channels
++    Horizon_SCAN: 1024                           # Ouster 1024 x 10 Hz mode
++    downsampleRate: 1                            # default: 1. Downsample your data if too many
++    # points. i.e., 16 = 64 / 4, 16 = 16 / 1
++    lidarMinRange: 1.0                           # default: 1.0, minimum lidar range to be used
++    lidarMaxRange: 1000.0
++
++    # IMU Settings
++    imuAccNoise: 0.1
++    imuGyrNoise: 0.01
++    imuAccBiasN: 1.0e-3
++    imuGyrBiasN: 1.0e-4
++
++    imuGravity: 9.80511
++    imuRPYWeight: 0.00
++    imuHasOrientation: false
++
++    extrinsicTrans: [ -0.006,  0.012,  -0.029 ]
++    # The IMU's axes are half a turn from the lidar's
++    extrinsicRot:    [ -1.0,  0.0,  0.0,
++                        0.0, -1.0,  0.0,
++                        0.0,  0.0,  1.0 ]
++    extrinsicRPY:    [ 1.0,  0.0,  0.0,
++                       0.0,  1.0,  0.0,
++                       0.0,  0.0,  1.0 ]
++
++    # LOAM feature threshold
++    edgeThreshold: 1.0
++    surfThreshold: 0.1
++    edgeFeatureMinValidNum: 10
++    surfFeatureMinValidNum: 100
++
++    # voxel filter paprams
++    odometrySurfLeafSize: 0.4
++    mappingCornerLeafSize: 0.2
++    mappingSurfLeafSize: 0.4
++
++    # robot motion constraint (in case you are using a 2D robot)
++    z_tollerance: 1000.0                          # meters
++    rotation_tollerance: 1000.0                   # radians
++
++    # CPU Params
++    numberOfCores: 4                              # number of cores for mapping optimization
++    mappingProcessInterval: 0.0                   # seconds, regulate mapping frequency
++
++    # Surrounding map
++    surroundingkeyframeAddingDistThreshold: 1.0
++    surroundingkeyframeAddingAngleThreshold: 0.2
++    surroundingKeyframeDensity: 2.0               # meters, downsample surrounding keyframe poses   
++    surroundingKeyframeSearchRadius: 50.0         # meters, within n meters scan-to-map optimization
++    # (when loop closure disabled)
++
++    # Loop closure
++    loopClosureEnableFlag: true
++    loopClosureFrequency: 1.0                     # Hz, regulate loop closure constraint add frequency
++    surroundingKeyframeSize: 50                   # submap size (when loop closure enabled)
++    historyKeyframeSearchRadius: 15.0             # meters, key frame that is within n meters from
++    # current pose will be considerd for loop closure
++    historyKeyframeSearchTimeDiff: 30.0           # seconds, key frame that is n seconds older will be
++    # considered for loop closure
++    historyKeyframeSearchNum: 25                  # number of hostory key frames will be fused into a
++    # submap for loop closure
++    historyKeyframeFitnessScore: 0.3              # icp threshold, the smaller the better alignment
++
++    # Visualization
++    globalMapVisualizationSearchRadius: 1000.0    # meters, global map visualization radius
++    globalMapVisualizationPoseDensity: 10.0       # meters, global map visualization keyframe density
++    globalMapVisualizationLeafSize: 1.0           # meters, global map visualization cloud density
+diff --git a/config/params_survey_grade.yaml b/config/params_survey_grade.yaml
+index 3fe57ed..8e8a160 100644
+--- a/config/params_survey_grade.yaml
++++ b/config/params_survey_grade.yaml
+@@ -41,6 +41,7 @@
+ 
+     imuGravity: 9.80511
+     imuRPYWeight: 0.00
++    imuHasOrientation: true                      # false for a 6-axis IMU, such as the one inside an Ouster
+ 
+     extrinsicTrans:  [ 0.0,  0.0,  0.0 ]
+     extrinsicRot:    [ 1.0,  0.0,  0.0,
+diff --git a/include/lio_sam/utility.hpp b/include/lio_sam/utility.hpp
+index aa53d97..1bf27fb 100644
+--- a/include/lio_sam/utility.hpp
++++ b/include/lio_sam/utility.hpp
+@@ -106,6 +106,7 @@ public:
+     float imuGyrBiasN;
+     float imuGravity;
+     float imuRPYWeight;
++    bool imuHasOrientation;
+     vector<double> extRotV;
+     vector<double> extRPYV;
+     vector<double> extTransV;
+@@ -222,6 +223,8 @@ public:
+         get_parameter("imuGravity", imuGravity);
+         declare_parameter("imuRPYWeight", 0.01);
+         get_parameter("imuRPYWeight", imuRPYWeight);
++        declare_parameter("imuHasOrientation", true);
++        get_parameter("imuHasOrientation", imuHasOrientation);
+ 
+         double ida[] = { 1.0,  0.0,  0.0,
+                          0.0,  1.0,  0.0,
+@@ -301,6 +304,38 @@ public:
+         usleep(100);
+     }
+ 
++    // For an IMU without orientation (6-axis): roll and pitch from gravity and the gyroscope; heading starts at 0.
++    // Takes samples in time order, already turned into the lidar frame.
++    Eigen::Quaterniond estimateAttitude(const Eigen::Vector3d& acc, const Eigen::Vector3d& gyr, double stamp)
++    {
++        const Eigen::Vector3d up = Eigen::Vector3d::UnitZ();
++        const double pull = acc.norm();
++        if (!attitudeStarted)
++        {
++            if (pull > 0) attitude = Eigen::Quaterniond::FromTwoVectors(acc, up);
++            attitudeFirstStamp = stamp;
++            attitudeStarted = true;
++        }
++        else
++        {
++            const double dt = std::max(0.0, stamp - attitudeLastStamp), angle = gyr.norm() * dt;
++            if (angle > 0) attitude = attitude * Eigen::Quaterniond(Eigen::AngleAxisd(angle, gyr.normalized()));
++            // Averages gravity from the start, then over the last few seconds, so that walking or braking does not tilt it.
++            const double window = std::min(5.0, stamp - attitudeFirstStamp + dt);
++            if (window > 0 && std::abs(pull / imuGravity - 1) < 0.3)
++            {
++                const Eigen::Quaterniond level = Eigen::Quaterniond::FromTwoVectors(attitude * acc, up);
++                attitude = (Eigen::Quaterniond::Identity().slerp(std::min(1.0, dt / window), level) * attitude).normalized();
++            }
++        }
++        attitudeLastStamp = stamp;
++        return attitude;
++    }
++
++    bool attitudeStarted = false;
++    double attitudeFirstStamp = 0, attitudeLastStamp = 0;
++    Eigen::Quaterniond attitude = Eigen::Quaterniond::Identity();
++
+     sensor_msgs::msg::Imu imuConverter(const sensor_msgs::msg::Imu& imu_in)
+     {
+         sensor_msgs::msg::Imu imu_out = imu_in;
+@@ -319,6 +354,8 @@ public:
+         // rotate roll pitch yaw
+         Eigen::Quaterniond q_from(imu_in.orientation.w, imu_in.orientation.x, imu_in.orientation.y, imu_in.orientation.z);
+         Eigen::Quaterniond q_final = q_from * extQRPY;
++        if (!imuHasOrientation)
++            q_final = estimateAttitude(acc, gyr, rclcpp::Time(imu_in.header.stamp).seconds());
+         imu_out.orientation.x = q_final.x();
+         imu_out.orientation.y = q_final.y();
+         imu_out.orientation.z = q_final.z();
+@@ -326,7 +363,7 @@ public:
+ 
+         if (sqrt(q_final.x()*q_final.x() + q_final.y()*q_final.y() + q_final.z()*q_final.z() + q_final.w()*q_final.w()) < 0.1)
+         {
+-            RCLCPP_ERROR(get_logger(), "Invalid quaternion, please use a 9-axis IMU!");
++            RCLCPP_ERROR(get_logger(), "The IMU data has no orientation. Set imuHasOrientation to false in the settings file if this IMU cannot measure it.");
+             rclcpp::shutdown();
+         }
+ 
+diff --git a/lio_sam_gui.py b/lio_sam_gui.py
+index 3d2a337..ea843de 100755
+--- a/lio_sam_gui.py
++++ b/lio_sam_gui.py
+@@ -130,7 +130,7 @@ class LIOSAMApp:
+             self.bag_path_var.set(path)
+ 
+     def import_ros1_bag(self):
+-        """Convert an Ouster + MicroStrain ROS 1 .bag into a LIO-SAM-ready ROS 2 bag."""
++        """Convert a ROS 1 .bag into a LIO-SAM-ready ROS 2 bag."""
+         src = filedialog.askopenfilename(title="Select ROS 1 .bag", initialdir=self._bags_dir(),
+                                          filetypes=[("ROS 1 bag", "*.bag"), ("All files", "*")])
+         if not src:
+@@ -146,7 +146,7 @@ class LIOSAMApp:
+         self.btn_import.config(state=tk.DISABLED)
+         self.log("==================================================")
+         self.log(f"=> Converting {os.path.basename(src)} (this can take 10+ minutes for large bags)...")
+-        script = os.path.join(self.workspace_dir, "scripts", "convert_ros1_bag.py")
++        script = os.path.join(self.workspace_dir, "scripts", "import_ros1_bag.py")
+ 
+         def run():
+             proc = subprocess.Popen([sys.executable, script, src, "-o", out],
+@@ -176,9 +176,17 @@ class LIOSAMApp:
+ 
+     def _use_converted(self, out):
+         self.bag_path_var.set(out)
+-        if "params_ouster64.yaml" in self.config_dropdown['values']:
+-            self.config_var.set("params_ouster64.yaml")
+-            self.log("=> Selected params_ouster64.yaml. Click 'Start SLAM' to run.")
++        # The importer writes the name of the settings file that fits, if there is one.
++        try:
++            with open(os.path.join(out, "lio_sam_settings.txt"), encoding="utf-8") as f:
++                settings = f.read().strip()
++        except OSError:
++            settings = ""
++        if settings in self.config_dropdown['values']:
++            self.config_var.set(settings)
++            self.log(f"=> Selected {settings}. Click 'Start SLAM' to run.")
++        else:
++            self.log("=> Choose or edit a configuration that fits the lidar, then click 'Start SLAM'.")
+             
+     def log(self, message):
+         # Tk is not thread-safe: hop to the main thread when called from a worker.
