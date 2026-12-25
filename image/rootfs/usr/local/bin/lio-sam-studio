@@ -1,0 +1,4 @@
+#!/bin/bash
+# Opens LIO-SAM Studio. Messages go to ~/.local/state/lio-sam-studio/studio.log
+source /usr/lib/lio-sam/env.sh
+exec "$LIO_SAM_ROOT/app/lio_sam_studio.sh" "$@"

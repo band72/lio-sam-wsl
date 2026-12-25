@@ -1,0 +1,25 @@
+# In the finished image. The libraries LIO-SAM links to (GTSAM, PCL, OpenCV...) are added by build.sh,
+# which reads them from the compiled programs.
+ca-certificates
+locales
+ros-jazzy-ros2cli
+ros-jazzy-ros2launch
+ros-jazzy-ros2service
+ros-jazzy-ros2bag
+ros-jazzy-rosbag2-transport
+ros-jazzy-rosbag2-storage-default-plugins
+ros-jazzy-rosbag2-compression-zstd
+ros-jazzy-rmw-fastrtps-cpp
+ros-jazzy-robot-state-publisher
+ros-jazzy-tf2-ros
+ros-jazzy-xacro
+ros-jazzy-rviz2
+ros-jazzy-rviz-default-plugins
+libgl1-mesa-dri
+python3-tk
+python3-numpy
+python3-scipy
+python3-pyproj
+python3-yaml
+fonts-dejavu-core
+fonts-noto-color-emoji

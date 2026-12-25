@@ -1,0 +1,10 @@
+# Python packages Ubuntu does not have, for the import and export tools, with everything they need except numpy,
+# which must be Ubuntu's: ROS 2 is built for it. Each line: SHA-256 and address. Python 3.12, x86_64.
+# Wanted: rosbags 0.11.11, laspy 2.7.0, lazrs 0.9.0
+ccf592837e4d3c317b84e84321c39772e5c84900ebf5815609f82615af8321b8 https://files.pythonhosted.org/packages/ef/52/d51ff1dd6c87228667e0283dfd5e9295b2128fb8332fdee90cda3e1a2648/apsw-3.55.0.0-cp312-cp312-manylinux_2_28_x86_64.whl
+30d3589e6aeee6253a06333efc5452b8eef96e8f2deca6c6fea532bcf01eed32 https://files.pythonhosted.org/packages/28/93/08814055f3cfc7b94bc47480b3d01dc216f15193ac34cc03ebd13cf5150d/backports_zstd-1.9.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+15f5344c62a1023461996bdf5d1ba5fdd813e96694a524fee712931134f3792f https://files.pythonhosted.org/packages/ed/fb/ae27ebca327117e35cc717a3a87afdcbbf10d5aac52e405d16ebe777357e/laspy-2.7.0-py3-none-any.whl
+53a3ed2424a226d47bf6e940d83f89abbbc1f53b2b5e4348b0fb76c93f97feba https://files.pythonhosted.org/packages/94/88/46a5e5f1ba14c6f8c85e79380157b4a043d4e6194beea2646a8a5a500919/lazrs-0.9.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+24092635f47538b392c4eaeff14c7270d2c8e806bf4be2a6446a378591c5e69e https://files.pythonhosted.org/packages/55/d9/e3867222474f6c1b76e89f3bd914595af69f55bf2c1866e984c548afdc15/lz4-4.4.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+16963a7ebac412e6484a28a3aff166522eae3e6d1b79c32dd7319a43a35b637c https://files.pythonhosted.org/packages/ed/b0/c1a0dde30ec73f3db4fc9cafc0dc6f4c383e282c5123b70d79350950f9fb/rosbags-0.11.11-py3-none-any.whl
+27592957fedf6e0b62f281e96effd28043345e0e66001f97683aa9a40c667c93 https://files.pythonhosted.org/packages/b8/0c/51f6841f1d84f404f92463fc2b1ba0da357ca1e3db6b7fbda26956c3b82a/ruamel_yaml-0.19.1-py3-none-any.whl

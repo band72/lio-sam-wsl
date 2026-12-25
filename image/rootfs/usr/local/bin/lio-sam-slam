@@ -1,0 +1,4 @@
+#!/bin/bash
+# Makes a map from a recording without the app; see lio-sam-slam --help
+source /usr/lib/lio-sam/env.sh
+exec python3 "$LIO_SAM_ROOT/scripts/run_slam.py" "$@"
